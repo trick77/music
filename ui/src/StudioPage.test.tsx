@@ -1105,8 +1105,7 @@ describe("StudioPage history", () => {
   // A new generation abandons the previous run's pending edit outright — it
   // belongs to a row that is no longer on screen.
   it("drops a pending hand edit when a new generation starts", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const user = userEvent.setup();
     mocked.studioGenerate.mockImplementation(
       async (_ref, _onP, _onPart, onSaved) => {
         onSaved?.("run42");
@@ -1116,11 +1115,23 @@ describe("StudioPage history", () => {
     const { unmount } = render(<StudioPage historyEnabled />);
     await generate(user, "First Song");
     const box = await screen.findByDisplayValue(/\[Verse\]/);
-    fireEvent.change(box, { target: { value: "[Verse]\nabandoned" } });
 
-    await user.clear(screen.getByLabelText("Song reference"));
-    await generate(user, "Second Song");
-    await screen.findByDisplayValue(/\[Verse\]/);
+    // The clock stands still from here, so the debounce cannot run out before the
+    // second generation starts. user-event and findBy* would wait on that clock.
+    vi.useFakeTimers();
+    fireEvent.change(box, { target: { value: "[Verse]\nabandoned" } });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText("Song reference"), {
+      target: { value: "Second Song" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Generate" }));
+    });
+    expect(mocked.studioGenerate).toHaveBeenCalledTimes(2);
+    screen.getByDisplayValue(/\[Verse\]\s+x/);
+
+    act(() => void vi.advanceTimersByTime(1000)); // past the debounce
     unmount();
     expect(mocked.patchStudioRun).not.toHaveBeenCalled();
   });

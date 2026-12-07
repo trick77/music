@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// hangGuard is a client timeout that must not fire; it only ends a run that hangs.
+const hangGuard = 30 * time.Second
+
 func TestAlign_postsMultipartAndParsesResult(t *testing.T) {
 	var gotLyrics, gotAudio string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +31,7 @@ func TestAlign_postsMultipartAndParsesResult(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, 5*time.Second)
+	c := New(srv.URL, hangGuard)
 	res, err := c.Align(context.Background(), strings.NewReader("AUDIOBYTES"), "song.mp3", "hi there")
 	if err != nil {
 		t.Fatalf("Align: %v", err)
@@ -50,7 +53,7 @@ func TestAlign_nonJSONErrorSurfaced(t *testing.T) {
 		io.WriteString(w, `{"error":"model not loaded"}`)
 	}))
 	defer srv.Close()
-	c := New(srv.URL, 5*time.Second)
+	c := New(srv.URL, hangGuard)
 	_, err := c.Align(context.Background(), strings.NewReader("x"), "s.mp3", "hi")
 	if err == nil || !strings.Contains(err.Error(), "model not loaded") {
 		t.Fatalf("want error containing sidecar reason, got %v", err)

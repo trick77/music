@@ -12,6 +12,11 @@ export default defineConfig({
     // by a string renderer.
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    // Hang guards. testTimeout stays above asyncUtilTimeout (src/test-setup.ts),
+    // so a stuck waitFor reports its own error first.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+    bail: 10, // a broken UI costs a 30 s wait per test
     coverage: {
       provider: "v8",
       // json-summary feeds scripts/coverage-gate.sh, lcov feeds

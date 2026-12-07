@@ -64,6 +64,24 @@ func stubSidecar(t *testing.T) *httptest.Server {
 	}))
 }
 
+// waitAlignReady polls the song's alignment until it is ready and returns that
+// body. "failed" is terminal, so it ends the test at once.
+func waitAlignReady(t *testing.T, h http.Handler, songID string) map[string]any {
+	t.Helper()
+	var body map[string]any
+	waitFor(t, func() bool {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", "/api/songs/"+songID+"/align", nil))
+		body = nil
+		json.Unmarshal(rr.Body.Bytes(), &body)
+		if body["status"] == "failed" {
+			t.Fatalf("alignment failed: %s", rr.Body)
+		}
+		return body["status"] == "ready"
+	})
+	return body
+}
+
 func TestAlignRoutes_anonGating(t *testing.T) {
 	h := testServer(t, config.AuthModeOIDC) // anonymous
 	// Generating alignment stays auth-only.
@@ -130,20 +148,7 @@ func TestGetAlign_anonReadsPublishedTiming(t *testing.T) {
 	if pr := patch(t, dev, song.ID, `{"title":"T","artistName":"Test Artist","genres":[],"lyrics":"la la"}`); pr.Code != http.StatusOK {
 		t.Fatalf("PATCH lyrics = %d", pr.Code)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		gr := httptest.NewRecorder()
-		dev.ServeHTTP(gr, httptest.NewRequest("GET", "/api/songs/"+song.ID+"/align", nil))
-		var body map[string]any
-		json.Unmarshal(gr.Body.Bytes(), &body)
-		if body["status"] == "ready" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("alignment did not reach 'ready' within deadline")
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
+	waitAlignReady(t, dev, song.ID)
 
 	// Unpublished: anon must not read the timing (it carries lyric word text).
 	pre := httptest.NewRecorder()
@@ -194,19 +199,8 @@ func TestAlign_fullWiringThroughServer(t *testing.T) {
 	}
 
 	// Poll until the detached goroutine finishes (stub responds immediately).
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		gr := httptest.NewRecorder()
-		h.ServeHTTP(gr, httptest.NewRequest("GET", "/api/songs/"+song.ID+"/align", nil))
-		var body map[string]any
-		json.Unmarshal(gr.Body.Bytes(), &body)
-		if body["status"] == "ready" {
-			if body["engine"] != "stub" || body["lines"] == nil {
-				t.Fatalf("ready body missing timings: %v", body)
-			}
-			return // success
-		}
-		time.Sleep(15 * time.Millisecond)
+	body := waitAlignReady(t, h, song.ID)
+	if body["engine"] != "stub" || body["lines"] == nil {
+		t.Fatalf("ready body missing timings: %v", body)
 	}
-	t.Fatal("alignment did not reach 'ready' within deadline")
 }

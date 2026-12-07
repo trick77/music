@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -81,30 +82,63 @@ func seedAlignableSong(t *testing.T, h *songHandlers, n int) string {
 	return song.ID
 }
 
-// waitFor polls cond up to ~2s, failing the test if it never becomes true.
+// hangGuard bounds every wait on an event. It only ends a run that hangs, so it is
+// far above anything a loaded machine needs.
+const hangGuard = 30 * time.Second
+
+// waitFor polls cond up to hangGuard, failing the test if it never becomes true.
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
-	for i := 0; i < 200; i++ {
-		if cond() {
-			return
+	deadline := time.Now().Add(hangGuard)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("condition not met within %s", hangGuard)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("condition not met within timeout")
 }
 
-// serialSpyAligner records the max concurrent Align calls and blocks each call
-// until released, proving the worker runs jobs strictly one at a time.
+// waitDone waits for a detached job to report completion on ch.
+func waitDone(t *testing.T, ch <-chan string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(hangGuard):
+		t.Fatalf("background job did not complete within %s", hangGuard)
+	}
+}
+
+// serialSpyAligner records the Align calls and their max concurrency, and blocks
+// each call until it receives one token from release.
 type serialSpyAligner struct {
 	mu       sync.Mutex
 	inFlight int
 	maxSeen  int
+	lyrics   []string // one entry per call, in call order
 	release  chan struct{}
 }
 
-func (s *serialSpyAligner) Align(_ context.Context, audio io.Reader, _, _ string) (*align.Result, error) {
+// counts returns the calls in flight now and the most ever seen at once.
+func (s *serialSpyAligner) counts() (inFlight, maxSeen int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inFlight, s.maxSeen
+}
+
+// releaseOne lets exactly one blocked Align call finish.
+func (s *serialSpyAligner) releaseOne(t *testing.T) {
+	t.Helper()
+	select {
+	case s.release <- struct{}{}:
+	case <-time.After(hangGuard):
+		t.Fatalf("no Align call to release within %s", hangGuard)
+	}
+}
+
+func (s *serialSpyAligner) Align(_ context.Context, audio io.Reader, _, lyrics string) (*align.Result, error) {
 	_, _ = io.Copy(io.Discard, audio)
 	s.mu.Lock()
+	s.lyrics = append(s.lyrics, lyrics)
 	s.inFlight++
 	if s.inFlight > s.maxSeen {
 		s.maxSeen = s.inFlight
@@ -228,29 +262,39 @@ func TestSave_TriggersOnChangedNonEmptyLyrics(t *testing.T) {
 func TestSave_NoTriggerWhenUnchangedOrCleared(t *testing.T) {
 	spy := &serialSpyAligner{release: make(chan struct{})}
 	h := newTriggerHandler(t, spy)
-	id := uploadTo(t, h, "withlyrics.mp3", mp3WithLyrics(t, "la la la\nsecond line"))
-	waitFor(t, func() bool {
+	var id string
+	status := func() string {
 		a, _ := h.repo.GetAlignment(context.Background(), id)
-		return a != nil && a.Status == "generating"
-	})
-	close(spy.release) // let the import job finish -> ready
-	waitFor(t, func() bool {
-		a, _ := h.repo.GetAlignment(context.Background(), id)
-		return a != nil && a.Status == "ready"
-	})
+		if a == nil {
+			return ""
+		}
+		return a.Status
+	}
+	const imported, changed = "la la la\nsecond line", "new words"
+	id = uploadTo(t, h, "withlyrics.mp3", mp3WithLyrics(t, imported))
+	spy.releaseOne(t) // let the import job finish -> ready
+	waitFor(t, func() bool { return status() == "ready" })
 
-	// Same lyrics -> no re-trigger (stays ready).
-	patchLyrics(t, h, id, "la la la\nsecond line")
-	time.Sleep(120 * time.Millisecond)
-	if a, _ := h.repo.GetAlignment(context.Background(), id); a.Status != "ready" {
-		t.Fatalf("unchanged lyrics should not re-trigger, status=%q", a.Status)
+	// A trigger claims the row before patch returns, and the spy holds its job, so
+	// a wrong one shows as "generating" here however late the worker picks it up.
+	patchLyrics(t, h, id, imported)
+	if s := status(); s != "ready" {
+		t.Fatalf("unchanged lyrics should not re-trigger, status=%q", s)
+	}
+	patchLyrics(t, h, id, "")
+	if s := status(); s != "ready" {
+		t.Fatalf("clearing lyrics must not trigger alignment, status=%q", s)
 	}
 
-	// Cleared lyrics -> no trigger.
-	patchLyrics(t, h, id, "")
-	time.Sleep(120 * time.Millisecond)
-	if a, _ := h.repo.GetAlignment(context.Background(), id); a.Status == "generating" {
-		t.Fatalf("clearing lyrics must not trigger alignment")
+	// A real change goes through the same serial worker, behind anything queued
+	// before it: only the import and this one may have reached the aligner.
+	patchLyrics(t, h, id, changed)
+	spy.releaseOne(t)
+	waitFor(t, func() bool { return status() == "ready" })
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if want := []string{imported, changed}; !slices.Equal(spy.lyrics, want) {
+		t.Fatalf("aligned lyrics = %q, want %q", spy.lyrics, want)
 	}
 }
 
@@ -332,25 +376,28 @@ func TestAlignQueue_RunsOneAtATime(t *testing.T) {
 		}
 	}
 
-	// Only ONE job may be in flight at a time.
-	waitFor(t, func() bool { spy.mu.Lock(); defer spy.mu.Unlock(); return spy.inFlight == 1 })
-	spy.mu.Lock()
-	if spy.maxSeen != 1 {
-		spy.mu.Unlock()
-		t.Fatalf("expected serial execution, maxSeen=%d", spy.maxSeen)
+	// Before each release, one job is in flight and every other unfinished one still
+	// sits in the queue. A second worker would have taken one of those.
+	for waiting := len(ids) - 1; waiting >= 0; waiting-- {
+		waitFor(t, func() bool {
+			inFlight, maxSeen := spy.counts()
+			if maxSeen > 1 {
+				t.Fatalf("serialization violated, maxSeen=%d", maxSeen)
+			}
+			return inFlight == 1 && len(h.alignQueue) == waiting
+		})
+		spy.releaseOne(t)
 	}
-	spy.mu.Unlock()
-
-	close(spy.release) // let all three drain
+	// Jobs reach the queue from separate goroutines, so any of them may run last.
 	waitFor(t, func() bool {
-		a, _ := h.repo.GetAlignment(ctx, ids[2])
-		return a != nil && a.Status == "ready"
+		for _, id := range ids {
+			a, _ := h.repo.GetAlignment(ctx, id)
+			if a == nil || a.Status != "ready" {
+				return false
+			}
+		}
+		return true
 	})
-	spy.mu.Lock()
-	defer spy.mu.Unlock()
-	if spy.maxSeen != 1 {
-		t.Fatalf("serialization violated, maxSeen=%d", spy.maxSeen)
-	}
 }
 
 func alignReq(t *testing.T, method, id string) *http.Request {
@@ -382,7 +429,7 @@ func TestPostAlign_happyPathStoresTimings(t *testing.T) {
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("POST = %d, want 202; body=%s", rr.Code, rr.Body.String())
 	}
-	<-done // wait for the detached goroutine
+	waitDone(t, done)
 
 	a, _ := h.repo.GetAlignment(context.Background(), id)
 	if a == nil || a.Status != "ready" || a.Engine != "fake" {
@@ -400,7 +447,7 @@ func TestPostAlign_sidecarErrorMarksFailed(t *testing.T) {
 	h.onAlignComplete = func(sid string) { done <- sid }
 	rr := httptest.NewRecorder()
 	h.postAlign(rr, alignReq(t, "POST", id))
-	<-done
+	waitDone(t, done)
 	a, _ := h.repo.GetAlignment(context.Background(), id)
 	if a == nil || a.Status != "failed" {
 		t.Fatalf("want failed, got %+v", a)

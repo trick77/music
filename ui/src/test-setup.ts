@@ -4,7 +4,11 @@
 // one test don't leak into the next.
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// Hang guard for findBy*/waitFor: they return as soon as the condition holds, and
+// the 1 s default runs out on a loaded machine.
+configure({ asyncUtilTimeout: 30_000 });
 
 // Node ships an experimental global `localStorage` that shadows jsdom's. Without
 // a --localstorage-file it initialises to a bare object with no Storage methods

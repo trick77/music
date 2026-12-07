@@ -50,7 +50,7 @@ func TestGenerate_generatingThenReady(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "smoky club") {
 		t.Fatalf("generate response leaked prompt: %s", rec.Body)
 	}
-	<-done // goroutine finished
+	waitDone(t, done)
 	body := ts.getJSON(t, "/api/fanart/"+id+"?meta=1", true)
 	if !strings.Contains(body, `"status":"ready"`) {
 		t.Fatalf("status not ready: %s", body)
@@ -69,7 +69,7 @@ func TestGenerate_moderatedBecomesFailed(t *testing.T) {
 	genreID := ts.seedGenre(t, "Jazz")
 	rec := ts.generate(t, map[string]any{"prompt": "x", "kind": "genre", "genreId": genreID})
 	id := ts.idFromResponse(t, rec)
-	<-done
+	waitDone(t, done)
 	if !strings.Contains(ts.getJSON(t, "/api/fanart/"+id+"?meta=1", true), `"status":"failed"`) {
 		t.Fatal("expected failed status for authed meta")
 	}

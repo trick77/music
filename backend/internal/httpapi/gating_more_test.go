@@ -190,7 +190,7 @@ func TestFanartGenerate_heroCompletes(t *testing.T) {
 		t.Fatalf("code = %d, body %s", rec.Code, rec.Body)
 	}
 	id := ts.idFromResponse(t, rec)
-	<-done
+	waitDone(t, done)
 	if meta := ts.getJSON(t, "/api/fanart/"+id+"?meta=1", true); !strings.Contains(meta, `"status":"ready"`) {
 		t.Fatalf("meta = %s, want a ready status", meta)
 	}

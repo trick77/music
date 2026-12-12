@@ -56,7 +56,6 @@ services:
       traefik.http.routers.music.entrypoints: websecure
       traefik.http.routers.music.tls: "true"
       traefik.http.services.music.loadbalancer.server.port: "8080"
-      com.centurylinklabs.watchtower.enable: "false"
       ship.deploy: "true"
 
   # Word-timing alignment sidecar (WhisperX + Demucs). Starts by default so karaoke
@@ -77,7 +76,6 @@ services:
     networks:
       - traefik                  # shared network so `music` can resolve `align` by name
     labels:
-      com.centurylinklabs.watchtower.enable: "false"
       ship.deploy: "true"
     volumes:
       # Persist downloaded ML models (wav2vec2 align model + htdemucs weights, hundreds

@@ -4,20 +4,20 @@ go 1.27.2
 
 require (
 	github.com/bogem/id3v2/v2 v2.1.4
-	github.com/coreos/go-oidc/v3 v3.21.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/hajimehoshi/go-mp3 v0.3.4
-	github.com/ncruces/go-sqlite3 v0.38.1
-	github.com/trick77/toolkit v0.11.0
+	github.com/ncruces/go-sqlite3 v0.38.2
+	github.com/trick77/toolkit v0.15.0
 	golang.org/x/image v0.48.0
 	golang.org/x/oauth2 v0.38.0
 )
 
 require (
 	github.com/JohannesKaufmann/html-to-markdown v1.6.0 // indirect
-	github.com/PuerkitoBio/goquery v1.13.0 // indirect
+	github.com/PuerkitoBio/goquery v1.14.0 // indirect
 	github.com/andybalholm/cascadia v1.3.5 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
 	github.com/sergi/go-diff v1.4.0 // indirect

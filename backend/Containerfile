@@ -21,7 +21,7 @@ RUN cd backend && CGO_ENABLED=0 go build \
 	-o /music ./cmd/music
 
 # Stage 3: runtime
-FROM alpine:3.24
+FROM alpine:3.25
 # CA certs for outbound HTTPS (OIDC discovery, BFL image API); tzdata for local time.
 RUN apk add --no-cache ca-certificates tzdata
 # Create the data dir owned by the app user so a fresh named volume (dev compose)

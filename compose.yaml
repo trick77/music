@@ -56,6 +56,8 @@ services:
       traefik.http.routers.music.entrypoints: websecure
       traefik.http.routers.music.tls: "true"
       traefik.http.services.music.loadbalancer.server.port: "8080"
+      com.centurylinklabs.watchtower.enable: "false"
+      ship.deploy: "true"
 
   # Word-timing alignment sidecar (WhisperX + Demucs). Starts by default so karaoke
   # works out of the box; it's heavy (GBs of ML deps + models) — to disable, set
@@ -74,6 +76,9 @@ services:
       TZ: ${TIMEZONE}
     networks:
       - traefik                  # shared network so `music` can resolve `align` by name
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+      ship.deploy: "true"
     volumes:
       # Persist downloaded ML models (wav2vec2 align model + htdemucs weights, hundreds
       # of MB) across container recreates. Without this they re-download on every image

@@ -2,13 +2,24 @@ package auth
 
 import (
 	"context"
-	"crypto/subtle"
 	"errors"
-	"fmt"
+	"net/http"
+	"slices"
 
-	"github.com/coreos/go-oidc/v3/oidc"
+	kitauth "github.com/trick77/ship/kit/auth"
+
 	"github.com/trick77/music/internal/config"
-	"golang.org/x/oauth2"
+)
+
+// flowCookiePrefix names the transient login cookies (music_oidc_state, ...).
+const flowCookiePrefix = "music_"
+
+// Why a callback was refused before the provider was asked for anything. Every
+// other Callback error is a failed exchange or a token that did not verify.
+var (
+	ErrInvalidState = errors.New("invalid state")
+	ErrMissingCode  = errors.New("missing code")
+	ErrMissingNonce = errors.New("missing nonce")
 )
 
 // Claims is the subset of the ID token the app cares about.
@@ -17,78 +28,65 @@ type Claims struct {
 	Groups   []string
 }
 
-// Authenticator wraps the OIDC provider, the ID-token verifier and the OAuth2
-// config for the Authorization-Code flow. It performs signature/issuer/audience/
-// expiry verification via coreos/go-oidc and enforces nonce + group gating.
+// Authenticator is kit's OIDC flow with music's rules on top: who the user is
+// called, and that a login outside the allowed group is a visitor, not an error.
 type Authenticator struct {
-	verifier     *oidc.IDTokenVerifier
-	oauth        oauth2.Config
+	oidc         *kitauth.OIDC
 	allowedGroup string
 }
 
-// NewAuthenticator discovers the provider metadata (a network call to the
-// issuer's well-known document) and builds the verifier and OAuth2 config.
+// NewAuthenticator discovers the provider (a network call to the issuer's
+// well-known document).
 func NewAuthenticator(ctx context.Context, cfg config.OIDCConfig) (*Authenticator, error) {
-	// Pass the issuer verbatim: go-oidc requires the discovery document's
-	// "issuer" to match exactly (some issuers keep a trailing slash).
-	provider, err := oidc.NewProvider(ctx, cfg.Issuer)
+	o, err := kitauth.NewOIDC(ctx, kitauth.OIDCConfig{
+		// Verbatim: discovery requires the document's issuer to match exactly, and
+		// some issuers keep a trailing slash.
+		Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, RedirectURL: cfg.RedirectURL,
+		Scopes:       []string{"openid", "profile", "email", "groups"},
+		CookiePrefix: flowCookiePrefix,
+		Secure:       cfg.CookieSecure,
+		// Group stays empty: kit compares it case-insensitively, which would let
+		// more logins in than the exact match in GrantsAccess.
+	})
 	if err != nil {
-		return nil, fmt.Errorf("oidc discovery: %w", err)
+		return nil, err
 	}
-	return &Authenticator{
-		// No Skip* options: this checks signature, issuer, audience (ClientID)
-		// and expiry.
-		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
-		oauth: oauth2.Config{
-			ClientID:     cfg.ClientID,
-			ClientSecret: cfg.ClientSecret,
-			RedirectURL:  cfg.RedirectURL,
-			Endpoint:     provider.Endpoint(),
-			Scopes:       []string{oidc.ScopeOpenID, "profile", "email", "groups"},
-		},
-		allowedGroup: cfg.AllowedGroup,
-	}, nil
+	return &Authenticator{oidc: o, allowedGroup: cfg.AllowedGroup}, nil
 }
 
-// AuthCodeURL builds the provider authorization URL carrying state and nonce.
-func (a *Authenticator) AuthCodeURL(state, nonce string) string {
-	return a.oauth.AuthCodeURL(state, oidc.Nonce(nonce))
-}
+// Start redirects to the provider, the login's state, nonce and PKCE verifier
+// in short-lived cookies.
+func (a *Authenticator) Start(w http.ResponseWriter, r *http.Request) { a.oidc.Start(w, r) }
 
-// Exchange trades the authorization code for tokens, verifies the ID token and
-// the nonce, and returns the identity claims. It never returns claims on any
-// verification failure.
-func (a *Authenticator) Exchange(ctx context.Context, code, wantNonce string) (Claims, error) {
-	tok, err := a.oauth.Exchange(ctx, code)
-	if err != nil {
-		return Claims{}, fmt.Errorf("code exchange: %w", err)
+// Callback checks the provider's answer and returns the identity. It clears the
+// flow cookies whatever the outcome, so call it before writing any header.
+func (a *Authenticator) Callback(w http.ResponseWriter, r *http.Request) (Claims, error) {
+	nonce, nonceErr := r.Cookie(flowCookiePrefix + "oidc_nonce")
+	if q := r.URL.Query(); q.Get("code") == "" && q.Get("error") == "" {
+		// kit would post the empty code to the provider; to it, an answer without
+		// a code is a refusal.
+		q.Set("error", "missing code")
+		r = r.Clone(r.Context())
+		r.URL.RawQuery = q.Encode()
 	}
-	rawID, ok := tok.Extra("id_token").(string)
-	if !ok || rawID == "" {
-		return Claims{}, errors.New("token response missing id_token")
+	c, err := a.oidc.Callback(w, r)
+	switch {
+	case errors.Is(err, kitauth.ErrInvalidState):
+		return Claims{}, ErrInvalidState
+	case errors.Is(err, kitauth.ErrProviderDenied):
+		return Claims{}, ErrMissingCode
+	case errors.Is(err, kitauth.ErrInvalidNonce) && (nonceErr != nil || nonce.Value == ""):
+		return Claims{}, ErrMissingNonce
+	case err != nil:
+		return Claims{}, err
 	}
-	idToken, err := a.verifier.Verify(ctx, rawID)
-	if err != nil {
-		return Claims{}, fmt.Errorf("id token verify: %w", err)
-	}
-	// Nonce binds this ID token to our login request. Reject empty on either
-	// side (an absent nonce claim must never satisfy the check).
-	if wantNonce == "" || idToken.Nonce == "" ||
-		subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(wantNonce)) != 1 {
-		return Claims{}, errors.New("nonce mismatch")
-	}
-	var raw struct {
-		Username string   `json:"preferred_username"`
-		Groups   []string `json:"groups"`
-	}
-	if err := idToken.Claims(&raw); err != nil {
-		return Claims{}, fmt.Errorf("parse claims: %w", err)
-	}
-	username := raw.Username
+	// Not kit's Username(), which prefers the email over the subject: favorites
+	// are stored under this name.
+	username := c.PreferredUsername
 	if username == "" {
-		username = idToken.Subject
+		username = c.Subject
 	}
-	return Claims{Username: username, Groups: raw.Groups}, nil
+	return Claims{Username: username, Groups: c.Groups}, nil
 }
 
 // GrantsAccess reports whether these claims earn the full-access role. When the
@@ -96,13 +94,5 @@ func (a *Authenticator) Exchange(ctx context.Context, code, wantNonce string) (C
 // in that group is required. A login that does not qualify is treated exactly
 // like an anonymous visitor (read-only).
 func (a *Authenticator) GrantsAccess(c Claims) bool {
-	if a.allowedGroup == "" {
-		return true
-	}
-	for _, g := range c.Groups {
-		if g == a.allowedGroup {
-			return true
-		}
-	}
-	return false
+	return a.allowedGroup == "" || slices.Contains(c.Groups, a.allowedGroup)
 }

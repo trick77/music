@@ -25,6 +25,16 @@ func TestSignParseSession_roundTrip(t *testing.T) {
 	}
 }
 
+// A cookie an earlier release issued must keep working: the format and the key
+// are a contract with every browser that is signed in.
+func TestParseSession_acceptsAnEarlierReleasesCookie(t *testing.T) {
+	const cookie = "eyJ1IjoiYWxpY2UiLCJleHAiOjQxMDI0NDQ4MDB9.-gpH9ZnyN7BtKTqrWl4MduNiEXgmTBOsVRFY_g-58b8"
+	got, err := ParseSession("test-session-secret-long", cookie)
+	if err != nil || got.Username != "alice" || got.ExpiresAt.Unix() != 4102444800 {
+		t.Fatalf("ParseSession = %+v, %v", got, err)
+	}
+}
+
 func TestParseSession_rejectsTamperedPayload(t *testing.T) {
 	secret := "s3cr3t"
 	raw, err := SignSession(secret, Session{Username: "bob", ExpiresAt: time.Now().Add(time.Hour)})

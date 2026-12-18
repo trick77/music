@@ -8,38 +8,6 @@ import (
 	"strings"
 )
 
-// Song is a stored track with its artist name and genres denormalized for reads.
-type Song struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	ArtistID   string `json:"artistId"`
-	ArtistName string `json:"artistName"`
-	Album      string `json:"album"`
-	Year       int    `json:"year"`
-	TrackNo    int    `json:"trackNo"`
-	// TrackTotal is the number of songs in this song's artist+album group ("Y" in
-	// "N of Y"). 0 for singles (empty album), which are never auto-numbered.
-	TrackTotal int   `json:"trackTotal"`
-	DurationMS int64 `json:"durationMs"`
-	// Audio properties of the stored file, for the tag editor's Info tab. 0 means
-	// "unknown" — undecodable, or a pre-0006 row never measured; the UI renders "—".
-	SampleRate  int      `json:"sampleRate"`
-	Channels    int      `json:"channels"`
-	BitrateKbps int      `json:"bitrateKbps"`
-	FilePath    string   `json:"-"`
-	FileSize    int64    `json:"fileSize"`
-	ContentHash string   `json:"-"`
-	CoverArtID  string   `json:"coverArtId"`
-	Genres      []string `json:"genres"`
-	Lyrics      string   `json:"lyrics,omitempty"`
-	CreatedAt   string   `json:"createdAt"`
-	Published   bool     `json:"published"`
-	// AlignmentStatus is the karaoke word-timing state ("" = never requested,
-	// generating|ready|failed). Rides every song payload via a LEFT JOIN so list
-	// rows can show a "syncing" indicator (Phase 3).
-	AlignmentStatus string `json:"alignmentStatus"`
-}
-
 // CreateSongParams carries the data for a new song import.
 type CreateSongParams struct {
 	Title       string

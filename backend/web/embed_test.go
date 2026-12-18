@@ -3,144 +3,137 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
-func TestSPAHandler_servesIndex(t *testing.T) {
+const shell = `<!doctype html><html><head><title>Music</title></head><body><div id="root"></div></body></html>`
+
+// built is a dist the way Vite leaves it, whatever the embedded one holds: a
+// fresh clone has only .gitkeep, ship check builds the UI before go test.
+func built() *SPA {
+	return New(fstest.MapFS{
+		"index.html":           {Data: []byte(shell)},
+		"sw.js":                {Data: []byte("// sw")},
+		"icon.svg":             {Data: []byte("<svg/>")},
+		"manifest.webmanifest": {Data: []byte("{}")},
+		"assets/index-abc1.js": {Data: []byte("console.log(1)")},
+	})
+}
+
+func get(h http.Handler, path string) *httptest.ResponseRecorder {
 	rr := httptest.NewRecorder()
-	SPAHandler().ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rr.Code)
+	h.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
+	return rr
+}
+
+// The shell, sw.js and the manifest must always be revalidated. embed.FS has a
+// zero ModTime, so without an explicit Cache-Control there is no validator at all
+// and browsers heuristically cache them, pinning clients to a stale bundle after a
+// deploy. A missing /assets/ file is rewritten to the shell, so it must inherit
+// the shell's no-cache, never the immutable of the URL it was requested as.
+func TestSPA_statusAndCacheControl(t *testing.T) {
+	const immutable = "public, max-age=31536000, immutable"
+	for _, tc := range []struct {
+		path, cache, body string
+		status            int
+	}{
+		{"/", "no-cache", shell, 200},
+		{"/library", "no-cache", shell, 200},
+		{"/song/abc", "no-cache", shell, 200},
+		{"/assets/index-DEADBEEF.js", "no-cache", shell, 200},
+		{"/index.html", "no-cache", "", 301}, // http.FileServer canonicalises it to /
+		{"/sw.js", "no-cache", "// sw", 200},
+		{"/manifest.webmanifest", "no-cache", "{}", 200},
+		{"/icon.svg", "no-cache", "<svg/>", 200},
+		{"/assets/index-abc1.js", immutable, "console.log(1)", 200},
+	} {
+		rr := get(built(), tc.path)
+		if rr.Code != tc.status || rr.Body.String() != tc.body {
+			t.Errorf("%s = %d %q, want %d %q", tc.path, rr.Code, rr.Body, tc.status, tc.body)
+		}
+		if got := rr.Header().Get("Cache-Control"); got != tc.cache {
+			t.Errorf("%s Cache-Control = %q, want %q", tc.path, got, tc.cache)
+		}
+	}
+}
+
+// A distroless image has no /etc/mime.types, so the manifest's type must come
+// from the binary.
+func TestSPA_manifestType(t *testing.T) {
+	if got := get(built(), "/manifest.webmanifest").Header().Get("Content-Type"); got != "application/manifest+json" {
+		t.Errorf("Content-Type = %q", got)
 	}
 }
 
 // Music ships neither favicon.ico nor favicon.svg on purpose, so both probes must
 // 404 rather than reach the SPA fallback — which would answer an icon request with
 // the whole index.html at 200. /favicon.svg is the path the tab icon used before it
-// was renamed to /icon.svg, and it is still in caches and bookmarks. This is
-// testable in CI precisely because the files are absent: it needs no built frontend.
-func TestSPAHandler_retiredIconPathsAreNotTheSPAShell(t *testing.T) {
+// was renamed to /icon.svg, and it is still in caches and bookmarks.
+func TestSPA_retiredIconPathsAreNotTheSPAShell(t *testing.T) {
 	for _, path := range []string{"/favicon.ico", "/favicon.svg"} {
-		t.Run(path, func(t *testing.T) {
-			rr := httptest.NewRecorder()
-			SPAHandler().ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
-			if rr.Code != http.StatusNotFound {
-				t.Fatalf("status = %d, want 404; body %q", rr.Code, rr.Body.String())
+		for name, h := range map[string]*SPA{"built": built(), "embedded": Embedded()} {
+			if rr := get(h, path); rr.Code != http.StatusNotFound || strings.Contains(rr.Body.String(), "<html") {
+				t.Errorf("%s, %s = %d %q, want a bare 404", name, path, rr.Code, rr.Body)
 			}
-			if strings.Contains(rr.Body.String(), `<div id="root">`) {
-				t.Fatalf("%s served the SPA shell:\n%s", path, rr.Body.String())
-			}
-		})
-	}
-}
-
-func TestSPAHandler_unknownFallsBackToIndex(t *testing.T) {
-	rr := httptest.NewRecorder()
-	SPAHandler().ServeHTTP(rr, httptest.NewRequest("GET", "/library", nil))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("SPA route should serve index, status = %d", rr.Code)
-	}
-}
-
-// The shell must always be revalidated. embed.FS has a zero ModTime, so without an
-// explicit Cache-Control there is no validator at all and browsers heuristically
-// cache the shell — pinning clients to a stale bundle after a deploy.
-func TestSPAHandler_shellIsRevalidated(t *testing.T) {
-	for _, path := range []string{"/", "/index.html", "/library", "/sw.js"} {
-		rr := httptest.NewRecorder()
-		SPAHandler().ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
-		if got := rr.Header().Get("Cache-Control"); got != "no-cache" {
-			t.Errorf("%s Cache-Control = %q, want %q", path, got, "no-cache")
 		}
 	}
 }
 
-// A missing /assets/ file is rewritten to the shell, so it must inherit the
-// shell's no-cache — never the immutable of the asset URL it was requested as.
-// (Only index.html is committed to dist; real hashed bundles are built in CI, so
-// the immutable path itself is covered by TestCacheControl.)
-func TestSPAHandler_missingAssetFallsBackToShellHeaders(t *testing.T) {
-	rr := httptest.NewRecorder()
-	SPAHandler().ServeHTTP(rr, httptest.NewRequest("GET", "/assets/index-DEADBEEF.js", nil))
-	if got := rr.Header().Get("Cache-Control"); got != "no-cache" {
-		t.Errorf("missing asset falls back to shell, Cache-Control = %q, want no-cache", got)
+// An unbuilt dist (only .gitkeep) answers navigation routes with the placeholder
+// and a 503, not a directory listing or a blank 200, and never cached: the next
+// build has a UI.
+func TestSPA_unbuiltServesThePlaceholder(t *testing.T) {
+	h := New(fstest.MapFS{".gitkeep": {}})
+	for _, path := range []string{"/", "/library", "/index.html"} {
+		rr := get(h, path)
+		if rr.Code != http.StatusServiceUnavailable || !strings.Contains(rr.Body.String(), "built without its UI") {
+			t.Errorf("%s = %d %q, want 503 and the placeholder", path, rr.Code, rr.Body)
+		}
+		if got := rr.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s Cache-Control = %q, want no-store", path, got)
+		}
+	}
+	if _, err := h.IndexHTML(); err == nil {
+		t.Error("IndexHTML of an unbuilt dist = no error")
 	}
 }
 
-// IndexHTML feeds the share-meta layer, which injects Open Graph tags into the
-// shell for crawlers. It must return the real embedded shell, not an empty body.
-func TestIndexHTML_returnsEmbeddedShell(t *testing.T) {
-	got, err := IndexHTML()
-	if err != nil {
-		t.Fatalf("IndexHTML error: %v", err)
+// The embedded dist, as this binary has it: the shell when the UI was built, the
+// placeholder's 503 when not.
+func TestEmbedded(t *testing.T) {
+	want := http.StatusServiceUnavailable
+	if _, err := os.Stat("dist/index.html"); err == nil {
+		want = http.StatusOK
 	}
-	if len(got) == 0 {
-		t.Fatal("IndexHTML returned no bytes")
+	if rr := get(Embedded(), "/"); rr.Code != want {
+		t.Errorf("/ = %d, want %d", rr.Code, want)
 	}
-	// The shell must be an HTML document with a head to inject meta tags into.
-	body := string(got)
-	if !strings.Contains(strings.ToLower(body), "<html") || !strings.Contains(strings.ToLower(body), "</head>") {
-		t.Fatalf("IndexHTML does not look like the SPA shell: %.200q", body)
+	// The shell carries the anchor the share-meta layer injects after.
+	if index, err := Embedded().IndexHTML(); err == nil && !strings.Contains(strings.ToLower(string(index)), "</title>") {
+		t.Errorf("the built shell has no </title>: %.200q", index)
 	}
 }
 
-// HasFile decides whether the share-meta layer may wrap a path in HTML. It must
-// mirror SPAHandler's fallback test: real embedded files are true, SPA routes
-// (and the root) are false — otherwise a real asset like /icon.svg would be
-// served as an HTML document.
-//
-// Only dist/index.html is committed; the hashed bundles and icons are built in
-// CI, so this asserts nothing about them.
+// HasFile decides whether the share-meta layer may wrap a path in HTML: real files
+// are true, SPA routes (and the root) are false — otherwise a real asset like
+// /icon.svg would be served as an HTML document.
 func TestHasFile_distinguishesAssetsFromSPARoutes(t *testing.T) {
-	cases := map[string]bool{
+	for path, want := range map[string]bool{
 		"/index.html":               true,
 		"index.html":                true, // callers may pass an untrimmed path
+		"/icon.svg":                 true,
+		"/assets/index-abc1.js":     true,
 		"/":                         false,
 		"/library":                  false,
 		"/song/abc":                 false,
 		"/assets/index-DEADBEEF.js": false,
 		"":                          false,
-	}
-	for path, want := range cases {
-		if got := HasFile(path); got != want {
+	} {
+		if got := built().HasFile(path); got != want {
 			t.Errorf("HasFile(%q) = %v, want %v", path, got, want)
-		}
-	}
-}
-
-// A path HasFile reports false for is an SPA route, and SPAHandler must answer
-// it with the shell bytes — the same bytes IndexHTML hands the share-meta layer.
-func TestSPAHandler_fallbackServesTheIndexHTMLBytes(t *testing.T) {
-	shell, err := IndexHTML()
-	if err != nil {
-		t.Fatalf("IndexHTML error: %v", err)
-	}
-	for _, path := range []string{"/library", "/song/abc"} {
-		if HasFile(path) {
-			t.Fatalf("%s should not be an embedded file", path)
-		}
-		rr := httptest.NewRecorder()
-		SPAHandler().ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
-		if rr.Body.String() != string(shell) {
-			t.Errorf("%s did not serve the index.html shell", path)
-		}
-	}
-}
-
-func TestCacheControl(t *testing.T) {
-	cases := map[string]string{
-		"/assets/index-abc123.js":  "public, max-age=31536000, immutable",
-		"/assets/index-abc123.css": "public, max-age=31536000, immutable",
-		"/":                        "no-cache",
-		"/index.html":              "no-cache",
-		"/sw.js":                   "no-cache",
-		"/manifest.webmanifest":    "no-cache",
-		"/song/abc":                "no-cache",
-	}
-	for path, want := range cases {
-		if got := CacheControl(path); got != want {
-			t.Errorf("CacheControl(%q) = %q, want %q", path, got, want)
 		}
 	}
 }

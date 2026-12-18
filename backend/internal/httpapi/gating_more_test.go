@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -418,15 +418,29 @@ func TestStatusRecorder_forwardsWriterCapabilities(t *testing.T) {
 	}
 }
 
-// /api/health is the one path the logger skips; it must still be served intact.
-func TestLogging_healthIsPassedThrough(t *testing.T) {
-	h := logging(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, "pong")
-	}))
-	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest("GET", "/api/health", nil))
-	if rr.Body.String() != "pong" {
-		t.Fatalf("body = %q, want pong", rr.Body.String())
+// The container's probes leave no line; a caller the probe route refused does.
+func TestLogging_skipsProbes(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	h := testHandler(t, config.AuthModeDev)
+	for _, tc := range []struct {
+		path, peer string
+		logged     bool
+	}{
+		{"/healthz", "127.0.0.1:1", false},
+		{"/readyz", "127.0.0.1:1", false},
+		{"/healthz", "192.0.2.1:1", true},
+		{"/api/auth/session", "127.0.0.1:1", true},
+	} {
+		buf.Reset()
+		req := httptest.NewRequest("GET", tc.path, nil)
+		req.RemoteAddr = tc.peer
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		if got := strings.Contains(buf.String(), "path="+tc.path); got != tc.logged {
+			t.Errorf("%s from %s: logged = %v, want %v", tc.path, tc.peer, got, tc.logged)
+		}
 	}
 }
 

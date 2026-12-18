@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trick77/ship/kit/httpx"
+
 	"github.com/trick77/music/internal/align"
 	"github.com/trick77/music/internal/auth"
-	"github.com/trick77/music/internal/buildinfo"
 	"github.com/trick77/music/internal/config"
 	"github.com/trick77/music/internal/imagegen"
 	"github.com/trick77/music/internal/library"
@@ -20,6 +21,18 @@ import (
 	"github.com/trick77/music/internal/studio"
 	"github.com/trick77/music/web"
 )
+
+// builtUI is what the share-meta layer needs from the SPA handler beside serving:
+// the shell to inject tags into, and which paths are real files. Test stubs
+// without it get no share meta.
+type builtUI interface {
+	IndexHTML() ([]byte, error)
+	HasFile(path string) bool
+}
+
+// A production handler that stopped satisfying it would lose link previews
+// without an error.
+var _ builtUI = (*web.SPA)(nil)
 
 // New builds the app handler with generation wired from cfg (a real BFL client
 // when a key is set) and no OIDC authenticator (dev mode / tests).
@@ -64,10 +77,6 @@ func NewWithPlaylistAI(cfg config.Config, st *store.Store, spa http.Handler, gen
 func build(cfg config.Config, st *store.Store, spa http.Handler, gen imagegen.Provider, onGenComplete func(string), authr *auth.Authenticator, studioProvider studio.Provider, genrePrompter studio.GenrePrompter, descriptionWriter studio.DescriptionWriter) http.Handler {
 	mux := http.NewServeMux()
 	var shareRepo *library.Repo
-
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, map[string]string{"status": "ok", "version": buildinfo.Version})
-	})
 
 	// historyEnabled is set from inside the song-route block below, so the flag
 	// the SPA reads is the same condition that actually registered the history
@@ -123,7 +132,7 @@ func build(cfg config.Config, st *store.Store, spa http.Handler, gen imagegen.Pr
 	// OIDC login/callback/logout — only in oidc mode with a configured provider.
 	if authr != nil {
 		ah := &authHandlers{cfg: cfg, authr: authr, secure: cfg.OIDC.CookieSecure}
-		mux.HandleFunc("GET /api/auth/login", ah.login)
+		mux.HandleFunc("GET /api/auth/login", authr.Start)
 		mux.HandleFunc("GET /api/auth/callback", ah.callback)
 		// POST, not GET: the handler clears the session before reading anything,
 		// so a GET route lets any third-party page log a visitor out with an
@@ -267,14 +276,18 @@ func build(cfg config.Config, st *store.Store, spa http.Handler, gen imagegen.Pr
 	// a 304 instead of the payload. Images, audio, SSE and every write pass through
 	// untouched — they set their own cache headers where they are served.
 	root.Handle("/api/", withJSONETag(mux))
-	// The explicit http.Handler type is load-bearing, not redundant: the
-	// branch below reassigns spaHandler to withShareMeta's concrete type, so
-	// inferring it from spa would not compile.
-	//nolint:staticcheck // ST1023: the interface type is required here
-	var spaHandler http.Handler = spa
-	if shareRepo != nil {
-		if shell, err := web.IndexHTML(); err == nil {
-			spaHandler = withShareMeta(shareRepo, shell, spa, web.HasFile, web.IsDeliberate404)
+	// /healthz and /readyz, answered on this host only. On root: they are the
+	// container probe's, not the API's.
+	var checks []httpx.Check
+	if st != nil {
+		checks = append(checks, httpx.Check{Name: "database", Run: st.DB().PingContext})
+	}
+	httpx.Health(root, nil, checks...)
+	spaHandler := spa
+	if ui, ok := spa.(builtUI); ok && shareRepo != nil {
+		// No shell in a binary built without its UI: the SPA's placeholder answers.
+		if shell, err := ui.IndexHTML(); err == nil {
+			spaHandler = withShareMeta(shareRepo, shell, spa, ui.HasFile, web.IsDeliberate404)
 		}
 	}
 	// PUBLIC, and on root rather than mux because only /api/ reaches mux. Left

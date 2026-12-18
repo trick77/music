@@ -6,16 +6,6 @@ import (
 	"errors"
 )
 
-// Alignment is a stored word-timing row. The server-only failure reason is
-// intentionally not carried here — GetAlignment is used to build client responses.
-type Alignment struct {
-	SongID    string
-	Status    string
-	Engine    string
-	Data      string // JSON timings; empty until ready
-	CreatedAt string
-}
-
 // StartAlignment atomically claims the song's alignment slot: it inserts (or resets)
 // the row to 'generating', clearing any prior data/error/engine, but ONLY when no
 // alignment is already generating. started is false when a job is already in flight

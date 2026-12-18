@@ -1,39 +1,60 @@
+// Command music is the server: JSON API + embedded SPA, backed by SQLite.
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"time"
 
+	"github.com/trick77/ship/kit/httpx"
+	"github.com/trick77/ship/kit/logging"
+	"github.com/trick77/ship/kit/version"
+
 	"github.com/trick77/music/internal/auth"
-	"github.com/trick77/music/internal/buildinfo"
 	"github.com/trick77/music/internal/config"
 	"github.com/trick77/music/internal/httpapi"
 	"github.com/trick77/music/internal/store"
 	"github.com/trick77/music/web"
 )
 
+// shutdownTimeout is how long in-flight requests get to finish after SIGTERM.
+const shutdownTimeout = 10 * time.Second
+
 func main() {
-	// Configure structured logging with an explicit handler so every line
-	// carries an RFC3339 timestamp (the package default does not guarantee one).
-	// The level is tunable via BACKEND_LOG_LEVEL (debug/info/warn/error).
-	logLevel := parseLogLevel(envDefault("BACKEND_LOG_LEVEL", "info"))
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel})))
-	if err := run(); err != nil {
-		slog.Error("fatal", "err", err)
+	// The container probe: the runtime image has no shell or wget. Before the
+	// config, so a bad unrelated variable does not read as an unhealthy server.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(httpx.Healthcheck(httpx.LocalURL(config.ListenAddr(), "/healthz")))
+	}
+	setupLogging(os.Getenv("BACKEND_LOG_LEVEL"), os.Stderr)
+	if err := run(context.Background()); err != nil {
+		slog.Error("fatal", logging.Err(err))
 		os.Exit(1)
 	}
 }
 
-func run() error {
+// setupLogging installs the process logger. An unknown level logs at info, as it
+// always has, but says so: kit would refuse it, and a typo in a logging knob is
+// no reason to keep the music off.
+func setupLogging(level string, w io.Writer) {
+	opts := logging.Options{Level: level, LevelVar: "BACKEND_LOG_LEVEL", Writer: w}
+	if _, err := logging.Setup(opts); err != nil {
+		opts.Level = ""
+		_, _ = logging.Setup(opts) // the empty level is info, never an error
+		slog.Warn("logging at info", logging.Err(err))
+	}
+}
+
+// newServer is split out of run so the timeouts stay assertable: kit's, which
+// bound the headers and idle connections and nothing else (see the test).
+func newServer(addr string, h http.Handler) *http.Server { return httpx.NewServer(addr, h) }
+
+func run(ctx context.Context) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
@@ -53,82 +74,19 @@ func run() error {
 
 	var authr *auth.Authenticator
 	if cfg.AuthMode == config.AuthModeOIDC {
-		authr, err = auth.NewAuthenticator(context.Background(), cfg.OIDC)
+		authr, err = auth.NewAuthenticator(ctx, cfg.OIDC)
 		if err != nil {
 			return fmt.Errorf("oidc init: %w", err)
 		}
 	}
 
-	handler := httpapi.NewWithAuth(cfg, st, web.SPAHandler(), authr)
-	srv := newServer(cfg.ListenAddr, handler)
-
-	errCh := make(chan error, 1)
-	go func() {
-		slog.Info("music listening", "addr", cfg.ListenAddr, "auth", string(cfg.AuthMode), "version", buildinfo.Version)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("server error", "err", err)
-			errCh <- err
-		}
-	}()
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	// Exit non-zero on a listen failure (e.g. port in use) so the process crash-loops
-	// instead of lingering with no listener; otherwise wait for a shutdown signal.
-	select {
-	case err := <-errCh:
-		return fmt.Errorf("listen: %w", err)
-	case <-ctx.Done():
-	}
-
-	slog.Info("shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shutdown: %w", err)
+	srv := newServer(cfg.ListenAddr, httpapi.NewWithAuth(cfg, st, web.Embedded(), authr))
+	slog.Info("music listening", "addr", cfg.ListenAddr, "auth", string(cfg.AuthMode), "version", version.String())
+	// A listen failure (port in use) comes back at once, so the process exits
+	// non-zero and crash-loops instead of lingering with no listener.
+	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
+		return fmt.Errorf("serve: %w", err)
 	}
 	slog.Info("stopped")
 	return nil
-}
-
-func envDefault(key, def string) string {
-	if value, ok := os.LookupEnv(key); ok {
-		return value
-	}
-	return def
-}
-
-// parseLogLevel maps a BACKEND_LOG_LEVEL string to a slog.Level, defaulting to
-// Info for empty or unrecognized values.
-func parseLogLevel(raw string) slog.Level {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "debug":
-		return slog.LevelDebug
-	case "warn", "warning":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
-	}
-}
-
-// newServer builds the listening server. It is split out of main so the
-// timeouts are assertable: a zero value means "no limit", which is what lets a
-// client open a connection, stall, and hold a goroutine and a file descriptor
-// indefinitely (slow loris).
-//
-// ReadHeaderTimeout is the one that closes slow loris, and it is the ONLY read
-// deadline set here. ReadTimeout would be wrong: it bounds the whole request
-// including the body, so a legal 50 MB upload (BACKEND_MAX_UPLOAD_MB) would be
-// cut off on any ordinary uplink, and once the body is read the same deadline
-// cancels r.Context(), which would kill the 4 minute studio loop and the SSE
-// stream leaving WriteTimeout unset is meant to protect.
-func newServer(addr string, handler http.Handler) *http.Server {
-	return &http.Server{
-		Addr:              addr,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
 }

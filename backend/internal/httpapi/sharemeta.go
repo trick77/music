@@ -20,7 +20,7 @@ import (
 // methods are delegated to the SPA handler unchanged — humans always boot the
 // app, a stale share link yields the in-app not-found (no card, no data leak),
 // and asset bytes are never wrapped in HTML. hasFile reports whether a path
-// resolves to an embedded static file (web.HasFile); deliberate404 reports
+// resolves to an embedded static file (web.SPA's HasFile); deliberate404 reports
 // whether a path ships no file on purpose and must 404 (web.IsDeliberate404).
 func withShareMeta(repo *library.Repo, shell []byte, spa http.Handler, hasFile, deliberate404 func(string) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -174,8 +174,7 @@ func baseURL(r *http.Request) string {
 }
 
 // serveShell injects the meta block into the shell and writes it as HTML. The
-// block goes right after </title> (present in both the placeholder and a real
-// Vite build); failing that, before </head>; failing that, at the very front.
+// block goes right after </title> (present in a Vite build); failing that, before </head>; failing that, at the very front.
 func serveShell(w http.ResponseWriter, shell []byte, tags string) {
 	s := string(shell)
 	lower := strings.ToLower(s)

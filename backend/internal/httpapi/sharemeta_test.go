@@ -316,18 +316,18 @@ func TestShareMeta_rootEmitsDefaultCard(t *testing.T) {
 }
 
 // The app ships neither favicon.ico nor favicon.svg, and both probes must 404
-// through the FULLY ASSEMBLED handler — not merely through web.SPAHandler in
+// through the FULLY ASSEMBLED handler — not merely through web.SPA in
 // isolation. /favicon.svg is the path the tab icon used before it was renamed to
 // /icon.svg, and it is still in caches and bookmarks.
 //
-// That distinction is the whole point of this test. web.SPAHandler 404s the path
+// That distinction is the whole point of this test. web.SPA 404s the path
 // itself and has its own unit test proving it, but httpapi wraps it in the
 // share-meta layer, whose catch-all serves the Open-Graph shell to anything that
 // is not a real file — and a file that does not exist is not a real file. So the
 // handler-level test passed while the running server answered the icon probe
 // with 200 and a page of HTML. Only a request through testServer sees that.
 func TestShareMeta_retiredIconPathsAre404NotTheShell(t *testing.T) {
-	// Built with the REAL web.SPAHandler rather than testServer's stub, because
+	// Built with the REAL web.SPA rather than testServer's stub, because
 	// the stub answers everything with 200 "SPA" and would hide the very status
 	// under test. This is the production wiring from server.go.
 	st, err := store.Open(t.TempDir() + "/test.db")
@@ -341,7 +341,7 @@ func TestShareMeta_retiredIconPathsAre404NotTheShell(t *testing.T) {
 		MediaDir:    t.TempDir(),
 		MaxUploadMB: 50,
 	}
-	h := New(cfg, st, web.SPAHandler())
+	h := New(cfg, st, web.New(builtDist()))
 
 	for _, path := range []string{"/favicon.ico", "/favicon.svg"} {
 		t.Run(path, func(t *testing.T) {
@@ -359,7 +359,7 @@ func TestShareMeta_retiredIconPathsAre404NotTheShell(t *testing.T) {
 }
 
 func TestRobotsTxt_isPlainTextNotTheShell(t *testing.T) {
-	// Real web.SPAHandler for the same reason as the icon test above: the stub
+	// Real web.SPA for the same reason as the icon test above: the stub
 	// would answer /robots.txt itself and hide the fallthrough under test.
 	//
 	// A robots.txt served as text/html is unparseable per the spec, and crawlers
@@ -376,7 +376,7 @@ func TestRobotsTxt_isPlainTextNotTheShell(t *testing.T) {
 		MediaDir:    t.TempDir(),
 		MaxUploadMB: 50,
 	}
-	h := New(cfg, st, web.SPAHandler())
+	h := New(cfg, st, web.New(builtDist()))
 
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, httptest.NewRequest("GET", "/robots.txt", nil))
@@ -401,8 +401,7 @@ func TestShareMeta_staticFileNotWrapped(t *testing.T) {
 	// bundle) must be served untouched by the static/SPA handler — never wrapped in
 	// the HTML shell with a default share card. This drives withShareMeta directly
 	// with hasFile stubbed to report the asset present: the backend test binary
-	// embeds only index.html (manifest and bundles are built by the UI job in CI),
-	// so a request through the real embed FS could not exercise this branch.
+	// embeds whatever backend/web/dist holds, nothing in a fresh clone.
 	const assetBody = `{"name":"Music"}`
 	spa := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte(assetBody))

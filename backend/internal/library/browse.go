@@ -6,38 +6,6 @@ import (
 	"errors"
 )
 
-// ArtistSummary is an artist with its song count for browse lists.
-type ArtistSummary struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	SongCount int    `json:"songCount"`
-}
-
-// GenreSummary is a genre with its song count and auto-sampled accent colour.
-// BackgroundFanartID is the active genre background fanart id (empty when none);
-// HasBackground is derived from it, so the UI can both render the image and flag
-// genres that still need artwork.
-type GenreSummary struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	SongCount          int    `json:"songCount"`
-	AccentColor        string `json:"accentColor"`
-	HasBackground      bool   `json:"hasBackground"`
-	BackgroundFanartID string `json:"backgroundFanartId"`
-}
-
-// AlbumSummary is a distinct artist+album pairing for the album-cover picker.
-// HasCover reports whether the album already has a mapped cover so the UI can flag
-// albums that still need artwork. Album is the display value; ArtistID+Album key
-// the album downstream (album_covers keys on albumKey = lower(trim(album))).
-type AlbumSummary struct {
-	ArtistID   string `json:"artistId"`
-	ArtistName string `json:"artistName"`
-	Album      string `json:"album"`
-	SongCount  int    `json:"songCount"`
-	HasCover   bool   `json:"hasCover"`
-}
-
 // ListAlbums returns distinct non-empty (artist, album) pairings with a song
 // count, joined to album_covers for HasCover. Authed-only surface (Studio), so it
 // always includes unpublished songs. Albums are grouped case-insensitively by

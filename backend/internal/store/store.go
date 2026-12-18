@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	_ "github.com/ncruces/go-sqlite3/driver"
+	"github.com/trick77/ship/kit/sqlitex"
 )
 
 //go:embed migrations/*.sql
@@ -25,12 +26,11 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Open opens the SQLite database at the given path and applies pending migrations.
 func Open(dbPath string) (*Store, error) {
-	// busy_timeout must come first: the ncruces driver only applies its default
-	// 1-minute busy timeout when NO _pragma is given, so specifying any pragma opts
-	// out of it. Without a timeout, a writer that loses the single-writer race (WAL
-	// allows one writer at a time) fails immediately with "database is locked"
-	// instead of waiting — retry for up to 10s instead.
-	db, err := sql.Open("sqlite3", "file:"+dbPath+"?_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)")
+	// kit's DSN: a 10 s busy timeout, WAL and foreign keys. The timeout must be
+	// spelled out: the ncruces driver applies its own default only when no _pragma
+	// is given, and without one a writer that loses the single-writer race fails
+	// at once with "database is locked".
+	db, err := sql.Open("sqlite3", sqlitex.DSN(dbPath))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}

@@ -5,7 +5,10 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"time"
+
+	"github.com/trick77/ship/kit/httpx"
 )
 
 // recovery converts panics in downstream handlers into 500 responses.
@@ -67,15 +70,16 @@ func (rec *statusRecorder) Unwrap() http.ResponseWriter {
 // logging logs each request with method, path, status, and duration.
 func logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" {
-			next.ServeHTTP(w, r)
-			return
-		}
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
 		if rec.status == 0 {
 			rec.status = http.StatusOK
+		}
+		// The container probes every few seconds, and httpx.Health logs a readiness
+		// change itself. A 404 is no probe but an outside caller it refused.
+		if slices.Contains(httpx.DefaultProbePaths(), r.URL.Path) && rec.status != http.StatusNotFound {
+			return
 		}
 		// Level reflects the outcome so failures stand out instead of drowning in
 		// the INFO request stream: 5xx -> ERROR, 4xx -> WARN, otherwise INFO.

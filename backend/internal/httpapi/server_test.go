@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trick77/music/internal/config"
+	"github.com/trick77/music/internal/store"
 )
 
 func testHandler(t *testing.T, mode config.AuthMode) http.Handler {
@@ -17,26 +18,40 @@ func testHandler(t *testing.T, mode config.AuthMode) http.Handler {
 	return New(cfg, nil, spa)
 }
 
+// The probes answer the container's own healthcheck only, and readiness follows
+// the database.
 func TestHealth(t *testing.T) {
-	rr := httptest.NewRecorder()
-	testHandler(t, config.AuthModeDev).ServeHTTP(rr, httptest.NewRequest("GET", "/api/health", nil))
-	if rr.Code != 200 {
-		t.Fatalf("status = %d, want 200", rr.Code)
+	st, err := store.Open(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// The version is link-time injected by the release build, so assert only that
-	// it is reported at all — an unstamped test binary reports the "dev" default.
-	var body struct {
-		Status  string `json:"status"`
-		Version string `json:"version"`
+	t.Cleanup(func() { st.Close() })
+	h := New(config.Config{AuthMode: config.AuthModeDev}, st, stubUI{})
+	get := func(path, peer string) int {
+		req := httptest.NewRequest("GET", path, nil)
+		req.RemoteAddr = peer
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr.Code
 	}
-	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode: %v", err)
+	const local, outside = "127.0.0.1:1", "192.0.2.1:1"
+	for _, tc := range []struct {
+		path, peer string
+		want       int
+	}{
+		{"/healthz", local, 200}, {"/readyz", local, 200},
+		{"/healthz", outside, 404}, {"/readyz", outside, 404},
+		{"/api/health", local, 404},
+	} {
+		if got := get(tc.path, tc.peer); got != tc.want {
+			t.Errorf("%s from %s = %d, want %d", tc.path, tc.peer, got, tc.want)
+		}
 	}
-	if body.Status != "ok" {
-		t.Errorf("status = %q, want %q", body.Status, "ok")
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
 	}
-	if body.Version == "" {
-		t.Error("version is empty, want the build-info version")
+	if live, ready := get("/healthz", local), get("/readyz", local); live != 200 || ready != 503 {
+		t.Errorf("database gone: healthz = %d, readyz = %d, want 200 and 503", live, ready)
 	}
 }
 

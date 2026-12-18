@@ -6,25 +6,6 @@ import (
 	"errors"
 )
 
-// AlbumPromptContext carries what the album-cover prompt author needs about an
-// album: the artist's display name, the distinct genre names across the
-// album's songs, and lyric excerpts from songs that have them. Exists reports
-// whether any song matched (so a bad artist/album pair is a 404, not an empty
-// prompt).
-type AlbumPromptContext struct {
-	ArtistName string
-	Genres     []string
-	Lyrics     []SongLyric
-	Exists     bool
-}
-
-// SongLyric is a lyric excerpt from one song, used to ground an album-cover
-// prompt in the album's actual imagery and themes.
-type SongLyric struct {
-	Title  string
-	Lyrics string
-}
-
 // maxAlbumCoverLyricSongs caps how many lyric-bearing songs feed an album-cover
 // prompt, and maxAlbumCoverLyricChars caps each excerpt's length — enough for
 // thematic grounding without bloating the completion.

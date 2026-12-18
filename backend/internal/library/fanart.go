@@ -11,27 +11,6 @@ import (
 // belong to the target genre or is not a ready image.
 var ErrFanartNotInGenre = errors.New("library: fanart does not belong to genre")
 
-// Fanart is a fanart row. Server-only fields (ImagePath, Prompt, Model, ErrorMsg,
-// Seed) are tagged json:"-" so no client — anonymous or authenticated — ever
-// receives an image path, a generation prompt, a model name, or moderation text.
-type Fanart struct {
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	GenreID  string `json:"genreId"`
-	Status   string `json:"status"`
-	Caption  string `json:"caption"`
-	IsActive bool   `json:"isActive"`
-	IsHero   bool   `json:"isHero"`
-	Width    int    `json:"width"`
-	Height   int    `json:"height"`
-
-	ImagePath string `json:"-"`
-	Prompt    string `json:"-"`
-	Model     string `json:"-"`
-	ErrorMsg  string `json:"-"`
-	Seed      *int64 `json:"-"`
-}
-
 // FanartParams describes a fanart row to create.
 type FanartParams struct {
 	Kind, GenreID, ImagePath, Caption, Prompt, Model, Status string

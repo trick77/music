@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trick77/music/internal/config"
 	"github.com/trick77/music/internal/store"
@@ -27,9 +28,29 @@ func testServer(t *testing.T, mode config.AuthMode) http.Handler {
 		MediaDir:    t.TempDir(),
 		MaxUploadMB: 50,
 	}
-	spa := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("SPA")) })
-	h := New(cfg, st, spa)
+	h := New(cfg, st, stubUI{})
 	return h
+}
+
+// stubUI is a built UI whatever backend/web/dist holds: a shell the share-meta
+// layer injects into, and "SPA" for whatever it passes on.
+type stubUI struct{}
+
+func (stubUI) ServeHTTP(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("SPA")) }
+func (stubUI) HasFile(string) bool                              { return false }
+func (stubUI) IndexHTML() ([]byte, error) {
+	return []byte(`<!doctype html><html><head><title>Music</title></head><body><div id="root"></div></body></html>`), nil
+}
+
+// builtDist is a Vite build as web.New serves it.
+func builtDist() fstest.MapFS {
+	shell, _ := stubUI{}.IndexHTML()
+	return fstest.MapFS{
+		"index.html":           {Data: shell},
+		"icon.svg":             {Data: []byte("<svg/>")},
+		"sw.js":                {Data: []byte("// sw")},
+		"assets/index-abc1.js": {Data: []byte("console.log(1)")},
+	}
 }
 
 func uploadFixture(t *testing.T, h http.Handler) *httptest.ResponseRecorder {

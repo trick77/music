@@ -21,8 +21,7 @@ var userinfoRe = regexp.MustCompile(`://[^\s/@"']+:[^\s/@"']+@`)
 // mutate its URL field in place — is broken whenever the error has been
 // wrapped with fmt.Errorf's %w: %w renders and freezes the message at wrap
 // time, so mutating the inner struct afterward cannot change what the
-// wrapper's Error() returns. auth.Authenticator.Exchange always wraps this
-// way, so redactErr instead scrubs the already-rendered message text, which
+// wrapper's Error() returns. kit/auth's Callback always wraps this way, so redactErr instead scrubs the already-rendered message text, which
 // is immune to wrapping depth.
 //
 // When nothing needed redacting, the original err is returned unchanged. When

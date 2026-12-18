@@ -7,30 +7,6 @@ import (
 	"errors"
 )
 
-// StudioRun is one completed Studio generation, kept so it can be reopened
-// read-only later. Every field is serialized to the client except RowID, which
-// is the keyset cursor the drawer pages with and is meaningless outside this
-// process.
-type StudioRun struct {
-	ID              string   `json:"id"`
-	Reference       string   `json:"reference"`
-	ReferenceArtist string   `json:"referenceArtist"`
-	ReferenceTitle  string   `json:"referenceTitle"`
-	StylePrompt     string   `json:"stylePrompt"`
-	Lyrics          string   `json:"lyrics"`
-	CoverArtPrompt  string   `json:"coverArtPrompt"`
-	Genres          []string `json:"genres"`
-	Bands           []string `json:"bands"`
-	Titles          []string `json:"titles"`
-	Albums          []string `json:"albums"`
-	CoverArtID      string   `json:"coverArtId"`
-	RefineCount     int      `json:"refineCount"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt"`
-
-	RowID int64 `json:"-"`
-}
-
 // defaultStudioRunLimit is the page size ListStudioRuns falls back to when the
 // caller passes a non-positive limit. It matches the drawer's page size; the
 // HTTP layer owns the real clamping.

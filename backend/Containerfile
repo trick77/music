@@ -1,35 +1,36 @@
-# Stage 1: build the SPA
+# syntax=docker/dockerfile:1
+
+# --- Stage 1: build the SPA --- (CI's node-version follows this major: ship init renders it from here)
 FROM node:26-alpine AS ui
-WORKDIR /ui
-COPY ui/package.json ui/package-lock.json* ./
-RUN npm ci || npm install
+WORKDIR /app/ui
+COPY ui/package.json ui/package-lock.json ui/.npmrc ./
+RUN npm ci
 COPY ui/ ./
 RUN npm run build
 
-# Stage 2: build the Go binary with the embedded SPA
+# --- Stage 2: build the Go binary (pure-Go, no cgo) with the embedded SPA ---
 FROM golang:1.27-alpine AS build
-# Set by release.yaml to the semver it just computed, so the running container can
-# report what it is (startup log + /api/health). Defaults to "dev" for local builds.
-ARG BACKEND_VERSION=dev
-WORKDIR /src
-COPY backend/go.mod backend/go.sum ./backend/
-RUN cd backend && go mod download
-COPY backend/ ./backend/
-COPY --from=ui /backend/web/dist ./backend/web/dist
-RUN cd backend && CGO_ENABLED=0 go build \
-	-ldflags="-s -w -X github.com/trick77/music/internal/buildinfo.Version=${BACKEND_VERSION}" \
-	-o /music ./cmd/music
+WORKDIR /app/backend
+# The runtime's empty /data (distroless has no shell to make one).
+RUN mkdir -p /out/data
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ ./
+# The context leaves the host's dist out (.dockerignore). vite builds straight to ../backend/web/dist, so from the ui
+# stage's WORKDIR the bundle lands at /app/backend/web/dist.
+COPY --from=ui /app/backend/web/dist ./web/dist
+# ship release passes the release version; declared last so a new version rebuilds only the link step.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags="-s -w -X github.com/trick77/ship/kit/version.Version=${VERSION}" \
+    -o /out/music ./cmd/music
 
-# Stage 3: runtime
-FROM alpine:3.24
-# CA certs for outbound HTTPS (OIDC discovery, BFL image API); tzdata for local time.
-RUN apk add --no-cache ca-certificates tzdata
-# Create the data dir owned by the app user so a fresh named volume (dev compose)
-# inherits uid 10001 and the non-root process can write music.db + the media root.
-# Prod bind-mounts ./data over this and runs with its own user, so ownership here
-# is dev-only and harmless there.
-RUN adduser -D -u 10001 app && mkdir -p /data && chown app:app /data
-USER app
-COPY --from=build /music /music
+# --- Stage 3: minimal runtime, distroless nonroot (uid/gid 65532) ---
+# static carries the CA certs (OIDC discovery, image, chat and Tavily APIs) and tzdata (TZ).
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/music /music
+# Owned by the runtime user: `docker run` without a volume works, and a fresh named volume takes this owner.
+COPY --from=build --chown=65532:65532 /out/data /data
+USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/music"]

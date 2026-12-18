@@ -108,25 +108,19 @@ and don't run the `align` service at all.
 
 ### Building & publishing the sidecar image
 
-Unlike the main `music` image, **the `music-align` image is not built or
-published by CI.** `release.yaml` only builds `backend/Containerfile` (the
-`music` image) on every push to `master`; none of the three workflows
-(`ci.yaml`, `release.yaml`, `cleanup-images.yaml`) reference `music-align` or
-`sidecar/align` at all. There's no versioned tagging for it either — `compose.yaml`
-pins a single `:latest` tag.
+The `music-align` image is not part of a release: `release.yaml` (by hand) builds
+only the `music` image. `.github/workflows/align-image.yaml` builds the sidecar
+on every push to `master` that touches `sidecar/align/`, or by hand
+(`gh workflow run "Align image"`): amd64, smoke-tested (loads the align model),
+then pushed as `:latest` and `:<commit sha>`. `compose.yaml` follows `:latest`,
+so a sidecar change goes live ahead of the next app release.
 
-That means whenever `sidecar/align/` changes, someone has to build and push the
-image by hand:
+A hand-built image needs `--platform linux/amd64`: several ML deps ship no arm64
+wheel, so an arm64 build, e.g. on Apple Silicon, would silently be a different,
+unvalidated image than what production pulls.
 
-```sh
-docker buildx build --platform linux/amd64 \
-  -t ghcr.io/trick77/music-align:latest \
-  --push ./sidecar/align
-```
-
-(`--platform linux/amd64` matters — several ML deps ship no arm64 wheel, so a
-locally-built arm64 image, e.g. on Apple Silicon, would silently be a
-different, unvalidated image than what production actually pulls.)
+The sidecar's own logic is tested by `make sidecar-test`, a step of `make check`
+(pytest + langdetect, no ML stack; the tests that need numpy skip).
 
 For local iteration without touching the registry, `docker compose build
 align` uses the `build:` block in `compose.yaml` (context `./sidecar/align`)

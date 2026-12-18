@@ -183,6 +183,12 @@ export function TagEditor({ song, onClose, onSaved }: Props) {
   // stored cover is fetched from `/api/cover/{id}` with no ?size, which serves the
   // ORIGINAL bytes (not a thumbnail), so the figures describe the real file. The
   // fetch hits the browser cache the <img> preview already populated.
+  const coverArtId = song.coverArtId;
+  const [measured, setMeasured] = useState({ coverOp, coverArtId });
+  if (measured.coverOp !== coverOp || measured.coverArtId !== coverArtId) {
+    setMeasured({ coverOp, coverArtId });
+    setCoverMeta(null); // the old cover's figures never stand next to the new one
+  }
   useEffect(() => {
     let live = true;
     const clear = () => {
@@ -209,15 +215,14 @@ export function TagEditor({ song, onClose, onSaved }: Props) {
       img.onerror = clear;
       img.src = url;
     };
-    setCoverMeta(null);
     if (coverOp.kind === "replace")
       measure(coverOp.previewUrl, coverOp.file.size);
-    else if (coverOp.kind === "keep" && song.coverArtId)
-      measure(coverUrl(song.coverArtId), null);
+    else if (coverOp.kind === "keep" && coverArtId)
+      measure(coverUrl(coverArtId), null);
     return () => {
       live = false;
     };
-  }, [coverOp, song.coverArtId]);
+  }, [coverOp, coverArtId]);
 
   // Esc closes the dialog (unless a save is in flight), matching the other modals.
   // Registered even mid-save so the press stops here rather than reaching past it.
@@ -236,7 +241,15 @@ export function TagEditor({ song, onClose, onSaved }: Props) {
     const v = g.trim();
     if (v && !genres.some((x) => x.toLowerCase() === v.toLowerCase()))
       setGenres([...genres, v]);
-    setGenreInput("");
+    changeGenreInput("");
+  };
+
+  // An emptied field has no suggestions: the list goes with the text.
+  const changeGenreInput = (v: string) => {
+    setGenreInput(v);
+    if (v.trim()) return;
+    setGenreOpts([]);
+    setGenreOpen(false);
   };
 
   // Genre suggestions, debounced so a fast typist doesn't fire a request per keystroke.
@@ -244,11 +257,7 @@ export function TagEditor({ song, onClose, onSaved }: Props) {
   // slow early request can never overwrite the list a later keystroke produced.
   useEffect(() => {
     const q = genreInput.trim();
-    if (!q) {
-      setGenreOpts([]);
-      setGenreOpen(false);
-      return;
-    }
+    if (!q) return;
     let live = true;
     const timer = setTimeout(() => {
       suggest("genre", q)
@@ -616,7 +625,7 @@ export function TagEditor({ song, onClose, onSaved }: Props) {
                       aria-activedescendant={
                         genreHint ? `genre-option-${genreIdx}` : undefined
                       }
-                      onChange={(e) => setGenreInput(e.target.value)}
+                      onChange={(e) => changeGenreInput(e.target.value)}
                       onBlur={() => setTimeout(() => setGenreOpen(false), 150)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {

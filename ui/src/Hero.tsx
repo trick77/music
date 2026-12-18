@@ -147,12 +147,16 @@ export function Hero({
 
   // Position the track on the first real slide once mounted / when the count
   // changes (no animation — this is the resting state, not a move).
+  const [count, setCount] = useState(n);
+  if (count !== n) {
+    setCount(n);
+    setActive(0);
+  }
   useEffect(() => {
     ciRef.current = multi ? 1 : 0;
     movingRef.current = false;
     paint(false);
-    setActive(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- paint is rebuilt every render; listing it would reset the carousel each time
   }, [multi, n]);
 
   // Seamless wrap: after the slide onto a clone finishes, snap to the matching
@@ -174,7 +178,7 @@ export function Hero({
       el.removeEventListener("transitionend", onEnd);
       el.removeEventListener("transitioncancel", onEnd);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- normalize is rebuilt every render but reads only refs and n
   }, [multi, n]);
 
   // Auto-advance forward every 30s; restarts whenever `dwell` bumps (a manual
@@ -185,7 +189,7 @@ export function Hero({
       if (!hoverRef.current && !focusRef.current && !downRef.current) step(1);
     }, AUTO_MS);
     return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- step is rebuilt every render; listing it would restart the 30 s dwell each time
   }, [multi, reduce, n, dwell]);
 
   // Release drags that end outside the panel.
@@ -194,7 +198,7 @@ export function Hero({
     const up = (e: PointerEvent) => endDrag(e.clientX);
     window.addEventListener("pointerup", up);
     return () => window.removeEventListener("pointerup", up);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- endDrag is rebuilt every render but reads only refs, n and the reduced-motion preference
   }, [multi, n]);
 
   // The action row is stationary (it does not slide with the carousel) and acts

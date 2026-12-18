@@ -93,20 +93,25 @@ export function PlayerBar({
   // alignmentStatus check keeps that background fetch to songs that actually
   // have timing — an unsynced song still only asks once the view is open, and
   // would 404 anyway.
+  //
+  // Keyed on the song's id and status, not the song object: a tag edit swaps that
+  // object for the same track, which must not restart the poll.
+  const songId = song?.id;
+  const songAlignStatus = song?.alignmentStatus;
   useEffect(() => {
-    if (!song || !hasLyrics) return;
-    if (!(open && lyrics) && song.alignmentStatus !== "ready") return;
+    if (!songId || !hasLyrics) return;
+    if (!(open && lyrics) && songAlignStatus !== "ready") return;
     // Ready timing is immutable (a re-sync invalidates the memo through postAlign),
     // so once it is cached there is nothing left to fetch or poll for. Skipping
     // here is what makes reopening the view cost zero requests, and it also stops
     // the first fetch from re-arming this effect through the status dep below.
-    if (peekAlign(song.id)?.status === "ready") return;
+    if (peekAlign(songId)?.status === "ready") return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
-      const a = await getAlign(song.id).catch(() => null);
+      const a = await getAlign(songId).catch(() => null);
       if (!alive) return;
-      setAlign({ id: song.id, data: a });
+      setAlign({ id: songId, data: a });
       if (a?.status === "generating") timer = setTimeout(tick, 2000);
     };
     void tick();
@@ -117,14 +122,7 @@ export function PlayerBar({
     // align?.data?.status is a dep so the in-view Generate/Try-again buttons (which
     // set status to "generating" without changing any other dep) re-arm the poll; it
     // converges because same-status refetches don't change the dep.
-  }, [
-    open,
-    lyrics,
-    hasLyrics,
-    song?.id,
-    song?.alignmentStatus,
-    align?.data?.status,
-  ]);
+  }, [open, lyrics, hasLyrics, songId, songAlignStatus, align?.data?.status]);
 
   // Escape leaves the expanded player — the same single destination its X goes to.
   useEscape(open, onClose);

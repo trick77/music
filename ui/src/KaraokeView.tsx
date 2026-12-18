@@ -28,13 +28,25 @@ export function KaraokeView({ lines }: { lines: AlignedLine[] }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const notesRef = useRef<HTMLDivElement>(null);
-  const lineRefs = useRef<LineRt[]>([]);
 
   useEffect(() => {
     const inner = innerRef.current;
     if (!inner) return;
     const notes = notesRef.current;
-    const L = lineRefs.current;
+    // One entry per line, read off the DOM this commit just produced: child i of
+    // .kv-inner is line i (LineRow). A line without word timings has no word spans
+    // to fill; its single .kv-word is the plain text.
+    const L: LineRt[] = lines.map((ln, i) => {
+      const el = inner.children[i] as HTMLDivElement;
+      const wl = ln.words ?? [];
+      return {
+        el,
+        wordSpans: wl.length
+          ? Array.from(el.querySelectorAll<HTMLSpanElement>(".kv-word"))
+          : [],
+        wl,
+      };
+    });
 
     // activateAt[i]: when line i takes focus — LEAD before its first word, clamped
     // past the previous line's end so we never jump back.
@@ -88,7 +100,6 @@ export function KaraokeView({ lines }: { lines: AlignedLine[] }) {
         notesOn = showNotes;
       }
       L.forEach((l, i) => {
-        if (!l) return;
         const on = i === active && held;
         if (l.on !== on) {
           l.el.classList.toggle("kv-active", on);
@@ -161,7 +172,6 @@ export function KaraokeView({ lines }: { lines: AlignedLine[] }) {
     };
   }, [lines]);
 
-  lineRefs.current = [];
   return (
     <>
       <style>{KV_CSS}</style>
@@ -173,11 +183,7 @@ export function KaraokeView({ lines }: { lines: AlignedLine[] }) {
         </div>
         <div ref={innerRef} className="kv-inner">
           {lines.map((ln, li) => (
-            <LineRow
-              key={li}
-              line={ln}
-              register={(rt) => (lineRefs.current[li] = rt)}
-            />
+            <LineRow key={li} line={ln} />
           ))}
         </div>
       </div>
@@ -185,36 +191,17 @@ export function KaraokeView({ lines }: { lines: AlignedLine[] }) {
   );
 }
 
-function LineRow({
-  line,
-  register,
-}: {
-  line: AlignedLine;
-  register: (rt: LineRt) => void;
-}) {
-  const elRef = useRef<HTMLDivElement>(null);
-  const wordRefs = useRef<HTMLSpanElement[]>([]);
+// LineRow's markup is what the sweep effect above reads: one root element per
+// line, one .kv-word per word, in order.
+function LineRow({ line }: { line: AlignedLine }) {
   const wl = line.words ?? [];
-  useEffect(() => {
-    if (elRef.current) {
-      register({ el: elRef.current, wordSpans: wordRefs.current, wl });
-    }
-  });
-  wordRefs.current = [];
   return (
-    <div ref={elRef} className="kv-line">
+    <div className="kv-line">
       <div className="kv-lc">
         {wl.length ? (
           wl.map((w, i) => (
             <span key={i}>
-              <span
-                ref={(el) => {
-                  if (el) wordRefs.current[i] = el;
-                }}
-                className="kv-word"
-              >
-                {w.w}
-              </span>
+              <span className="kv-word">{w.w}</span>
               {i < wl.length - 1 ? " " : ""}
             </span>
           ))

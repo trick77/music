@@ -258,6 +258,39 @@ describe("KaraokeView word fill", () => {
     expect(container.textContent).toContain("instrumental break");
     expect(fillOf(container, "instrumental break")).toBe("");
   });
+
+  it("when the view re-renders with the same lines, then the running sweep goes on", () => {
+    const lines = lyrics();
+    const { container, rerender } = mount(lines);
+    seek(1.0);
+
+    rerender(<KaraokeView lines={lines} />);
+    expect(frames).toHaveLength(1); // no second loop beside the first
+    seek(5.1);
+
+    expect(fillOf(container, "hello")).toBe("1");
+    expect(fillOf(container, "come")).toBe("0.600");
+  });
+
+  it("when a re-sync brings fewer lines and words, then the sweep follows the new ones", () => {
+    const { container, rerender } = mount(lyrics());
+    seek(1.2);
+
+    rerender(
+      <KaraokeView
+        lines={[
+          { text: "hello", start: 1, end: 2, words: [word("hey", 1, 2)] },
+        ]}
+      />,
+    );
+    frames.splice(0, frames.length - 1); // the old loop's frame was cancelled
+    runPending(); // consume the new loop's `start`
+    seek(1.3);
+
+    expect(lineEls(container)).toHaveLength(1);
+    expect(lineEls(container)[0].classList.contains("kv-active")).toBe(true);
+    expect(fillOf(container, "hey")).toBe("0.500");
+  });
 });
 
 describe("KaraokeView intro", () => {

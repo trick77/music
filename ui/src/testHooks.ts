@@ -82,6 +82,12 @@ export const reactStub = {
     const i = c.effectIndex++;
     if (depsChanged(c.effects[i], deps)) c.pending.push({ i, fn, deps });
   },
+
+  // There is no paint to run before, so a layout effect is an effect that runs in
+  // call order with the others.
+  useLayoutEffect(fn: () => (() => void) | void, deps?: unknown[]): void {
+    reactStub.useEffect(fn, deps);
+  },
 };
 
 function render(c: Instance) {

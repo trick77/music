@@ -53,6 +53,14 @@ interface MockAnalyser {
   getByteFrequencyData: (arr: Uint8Array) => void;
 }
 
+// The module under test constructs its own instances; the mocks hand them out here.
+const captureAudio = (a: MockAudio) => {
+  lastAudio = a;
+};
+const captureCtx = (c: MockAudioContext) => {
+  lastCtx = c;
+};
+
 // Stand-in for the dedicated <audio> element (global Audio). Records the transport
 // calls so tests can assert the analysis element — not the main one — is driven.
 class MockAudio {
@@ -87,7 +95,7 @@ class MockAudio {
   removeAttribute = vi.fn();
   load = vi.fn();
   constructor() {
-    lastAudio = this;
+    captureAudio(this);
   }
 }
 
@@ -137,7 +145,7 @@ class MockAudioContext {
   });
 
   constructor() {
-    lastCtx = this; // capture the instance the module under test creates
+    captureCtx(this);
     this.state = initialState;
   }
 

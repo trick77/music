@@ -39,25 +39,30 @@ export function StudioHistoryDrawer({ onClose, onOpen, currentRunId }: Props) {
 
   // load fetches one page. `before` of 0 is the first page and replaces what is
   // on screen; a real cursor appends, which is what makes "Show more" additive
-  // rather than a jump.
-  const load = useCallback(async (before: number) => {
-    setLoading(true);
-    setError("");
-    try {
-      const page = await listStudioHistory(before || undefined);
-      setRuns((prev) => (before ? [...prev, ...page.runs] : page.runs));
-      setTotal(page.total);
-      setNextBefore(page.nextBefore);
-    } catch {
-      setError("Could not load history.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // rather than a jump. The state starts out as loading, so only a later page has
+  // to say so (loadMore).
+  const load = useCallback(
+    (before: number) =>
+      listStudioHistory(before || undefined)
+        .then((page) => {
+          setRuns((prev) => (before ? [...prev, ...page.runs] : page.runs));
+          setTotal(page.total);
+          setNextBefore(page.nextBefore);
+        })
+        .catch(() => setError("Could not load history."))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
   useEffect(() => {
     load(0);
   }, [load]);
+
+  const loadMore = () => {
+    setLoading(true);
+    setError("");
+    load(nextBefore);
+  };
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
@@ -241,7 +246,7 @@ export function StudioHistoryDrawer({ onClose, onOpen, currentRunId }: Props) {
               </span>
               {nextBefore !== 0 && (
                 <button
-                  onClick={() => load(nextBefore)}
+                  onClick={loadMore}
                   disabled={loading}
                   style={{
                     background: "none",

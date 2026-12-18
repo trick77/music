@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { player, usePlayer } from "./player";
 import { coverUrl } from "./cover";
 import { closeToOrigin } from "./router";
@@ -122,7 +122,9 @@ export function VisualizerView({
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const airplayRef = useRef(airplay);
-  airplayRef.current = airplay;
+  useLayoutEffect(() => {
+    airplayRef.current = airplay;
+  }, [airplay]);
 
   useEffect(() => {
     const canvas0 = canvasRef.current;

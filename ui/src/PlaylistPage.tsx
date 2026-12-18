@@ -159,15 +159,16 @@ export function PlaylistPage({
   // Clear stale content only when navigating to a different playlist, mirroring
   // Detail's behavior: a reloadKey bump must not null the view (that would
   // flash "Loading…" over the current page).
-  useEffect(() => {
+  const [shownId, setShownId] = useState(id);
+  if (shownId !== id) {
+    setShownId(id);
     setPlaylist(null);
     setNotFound(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load is rebuilt every render but reads only id
   }, [id, reloadKey]);
 
   const togglePublish = async () => {
@@ -274,11 +275,12 @@ export function PlaylistPageView({
   // Re-seed the local name/description drafts only when a different playlist
   // loads — not on every playlist prop update — so an in-progress edit isn't
   // clobbered by an unrelated mutation (e.g. reordering songs).
-  useEffect(() => {
+  const [seededId, setSeededId] = useState(playlist?.id);
+  if (seededId !== playlist?.id) {
+    setSeededId(playlist?.id);
     setName(playlist?.name ?? "");
     setDescription(playlist?.description ?? "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playlist?.id]);
+  }
 
   // Dropping (or picking) an image sets the playlist cover directly, alongside
   // the AI-generated route further down. One success path for both entry points.

@@ -307,16 +307,17 @@ export function App() {
   // While the player is open, keep the URL's song id pointed at the now-playing
   // track so the deep link follows next/prev/queue advances. replace (never push)
   // so skipping tracks doesn't stack the back button.
+  const curId = player.current?.id;
   useEffect(() => {
-    if (playerParam === null || !player.current) return;
-    if (route.name === "song" && route.id === player.current.id) return;
-    replacePlayer(player.current.id, playerParam);
-  }, [playerParam, player.current?.id, route]);
+    if (playerParam === null || !curId) return;
+    if (route.name === "song" && route.id === curId) return;
+    replacePlayer(curId, playerParam);
+  }, [playerParam, curId, route]);
 
   // Open / switch-mode / close write the overlay state into the URL. Keyed on the
   // now-playing id so the callbacks stay stable across unrelated re-renders (the
   // downgrade effect in PlayerBar depends on onSetMode's identity).
-  const curId = player.current?.id;
+  //
   // Every in-app open pushes an entry, so closing returns to the surface it was
   // launched from — including the big player, when the lyrics view was opened
   // from there.
@@ -346,8 +347,9 @@ export function App() {
   // /song/:id?player=full starts with current === null until the deep-link effect
   // above cues the track; closing on that would break share links.
   const hadCurrent = useRef(false);
+  const currentSong = player.current;
   useEffect(() => {
-    if (player.current) {
+    if (currentSong) {
       hadCurrent.current = true;
       return;
     }
@@ -359,7 +361,7 @@ export function App() {
     // which now has no song to show — and would leave a stale ?player= behind to
     // re-open the overlay on the next play.
     if (playerParam !== null || route.name === "visualizer") navigate("/");
-  }, [player.current, playerParam, route.name]);
+  }, [currentSong, playerParam, route.name]);
 
   // iPadOS Safari leaves stale compositor/layout state behind when the full-screen
   // visualizer overlay (position:fixed, filter:blur + transform:scale, z-95) is torn

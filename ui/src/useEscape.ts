@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 // useEscape — Escape dismisses whatever is visually on top, and only that.
 //
@@ -51,7 +51,11 @@ function onKey(e: KeyboardEvent) {
 // inline arrow prop) can't shuffle a background surface to the top.
 export function useEscape(enabled: boolean, onEscape: () => void) {
   const latest = useRef(onEscape);
-  latest.current = onEscape;
+  // A layout effect, not a passive one: no key press can land between the commit
+  // and the new handler.
+  useLayoutEffect(() => {
+    latest.current = onEscape;
+  });
   useEffect(() => {
     if (!enabled) return;
     if (stack.length === 0) window.addEventListener("keydown", onKey);

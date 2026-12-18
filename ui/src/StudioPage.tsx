@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   studioGenerate,
   studioRefine,
@@ -332,21 +332,16 @@ export function StudioPage({
   // unmount, so an edit typed in the last few hundred milliseconds before
   // leaving Studio is saved rather than dropped: cancelling the timer alone
   // would silently discard exactly the words the user just typed. The request
-  // outlives the component — fetch is not tied to the React tree.
-  const flushLyrics = () => {
+  // outlives the component — fetch is not tied to the React tree. It reads
+  // nothing but refs, so the one function flushes the latest edit and the effect
+  // stays mount-only.
+  const flushLyrics = useCallback(() => {
     window.clearTimeout(patchTimer.current);
     const p = pendingPatch.current;
     pendingPatch.current = null;
     if (p) patchStudioRun(p.id, { lyrics: p.lyrics }).catch(() => {});
-  };
-
-  // Held in a ref so the unmount cleanup below can stay a mount-only effect and
-  // still flush the latest edit rather than one captured on first render.
-  const flushRef = useRef(flushLyrics);
-  flushRef.current = flushLyrics;
-  useEffect(() => {
-    return () => flushRef.current();
   }, []);
+  useEffect(() => flushLyrics, [flushLyrics]);
 
   // saveLyricsSoon debounces the write behind a hand edit, so a sentence typed
   // into the lyrics box is one request rather than one per keystroke. With no

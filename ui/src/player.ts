@@ -561,6 +561,7 @@ export function usePlayer() {
   const [snap, setSnap] = useState<PlayerState>(() => player.getState());
   useEffect(() => {
     const unsub = player.subscribe(() => setSnap(player.getState()));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- catches a change between the first render and the subscription
     setSnap(player.getState());
     return unsub;
   }, []);

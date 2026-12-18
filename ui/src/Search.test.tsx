@@ -471,7 +471,7 @@ describe("Search top result", () => {
     const user = userEvent.setup();
     const hit = song({ id: "s1", title: "Nightcall" });
     playerApi.play(hit, []);
-    // test-setup stubs HTMLMediaElement.play() to a no-op promise, so the "play"
+    // test/setup.ts stubs HTMLMediaElement.play() to a no-op promise, so the "play"
     // event that flips the store's `playing` flag never fires on its own.
     act(() => {
       playerApi.getAudioElement()?.dispatchEvent(new Event("play"));

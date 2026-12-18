@@ -84,6 +84,38 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("Library route-driven tab", () => {
+  const library = (initialTab: "all" | "favorites", tabResetKey: number) => (
+    <Library
+      songs={SONGS}
+      favoriteIds={["b"]}
+      authenticated
+      initialTab={initialTab}
+      tabResetKey={tabResetKey}
+      onPlay={() => {}}
+      renderRowActions={() => null}
+    />
+  );
+
+  it("when the route's tab changes, then the mounted list follows", () => {
+    const { rerender } = render(library("all", 0));
+    expect(titles()).toHaveLength(3);
+
+    rerender(library("favorites", 0));
+    expect(titles()).toHaveLength(1);
+  });
+
+  it("when a pill was clicked since, then only a bumped reset key brings the route's tab back", async () => {
+    const { rerender } = render(library("favorites", 0));
+    await userEvent.click(screen.getByRole("button", { name: /All songs/ }));
+    rerender(library("favorites", 0));
+    expect(titles()).toHaveLength(3); // the viewer's own choice stands
+
+    rerender(library("favorites", 1));
+    expect(titles()).toHaveLength(1);
+  });
+});
+
 describe("Library filter field", () => {
   it("when a query matches a title, then only those songs remain", async () => {
     // Given a library of three songs

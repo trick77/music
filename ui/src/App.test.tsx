@@ -382,6 +382,21 @@ describe("App deep links", () => {
     expect(screen.getByTestId("home")).toBeInTheDocument();
   });
 
+  it("when the open player moves on to another track, then the URL follows it without a new entry", async () => {
+    go("/song/s1");
+    const next = song({ id: "s2", title: "Nightcall" });
+    mocked.listSongs.mockResolvedValue([song({ id: "s1" }), next]);
+    await renderApp();
+    await waitFor(() => expect(playerApi.getState().current?.id).toBe("s1"));
+    const entries = window.history.length;
+
+    act(() => playerApi.play(next, []));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/song/s2"));
+    expect(window.location.search).toContain("player=full");
+    expect(window.history.length).toBe(entries);
+  });
+
   it("when the shared id is not in the library, then nothing is cued", async () => {
     go("/song/missing");
     mocked.listSongs.mockResolvedValue([song({ id: "s1" })]);
@@ -493,7 +508,6 @@ describe("App song actions", () => {
   }
 
   it("when the favourite star is toggled, then it flips to the filled state", async () => {
-    const user = userEvent.setup();
     // Library is stubbed, so exercise rowActions through Home's real callers by
     // rendering the un-stubbed row cluster on the library route.
     vi.mocked(api.listSongs).mockResolvedValue([song()]);

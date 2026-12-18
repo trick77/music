@@ -69,12 +69,13 @@ export function Detail({
   // Clear stale content only when navigating to a different page. A reloadKey
   // bump (e.g. after a tag edit) must NOT null the view — that would flash a
   // "Loading…" over the current page; the fetch below swaps new data in place.
-  useEffect(() => {
+  const [shown, setShown] = useState({ kind, id });
+  if (shown.kind !== kind || shown.id !== id) {
+    setShown({ kind, id });
     setGenre(null);
     setArtist(null);
     setNotFound(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, id]);
+  }
 
   useEffect(() => {
     if (kind === "genre") loadGenre();
@@ -82,7 +83,7 @@ export function Detail({
       getArtist(id)
         .then(setArtist)
         .catch(() => setNotFound(true));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadGenre is rebuilt every render but reads only id
   }, [kind, id, reloadKey]);
 
   if (notFound) {

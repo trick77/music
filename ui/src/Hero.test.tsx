@@ -150,6 +150,28 @@ describe("Hero placeholder panel", () => {
   });
 });
 
+describe("Hero slide count", () => {
+  it("when the number of slides changes, then the carousel is back on the first one", () => {
+    const { container, rerender } = renderHero();
+    fireEvent.keyDown(screen.getByRole("banner"), { key: "ArrowRight" });
+    expect(activeDot()).toBe(1);
+
+    rerender(
+      <Hero
+        hero={null}
+        items={threeItems().slice(0, 2)}
+        currentId={null}
+        playing={false}
+        onPlay={() => {}}
+        onShare={() => {}}
+      />,
+    );
+
+    expect(activeDot()).toBe(0);
+    expect(track(container).style.transform).toBe("translateX(-100%)");
+  });
+});
+
 describe("Hero slide content", () => {
   it("when a slide is ranked, then its eyebrow states the play-count position", () => {
     renderHero({ items: [item({ song: song({ title: "Golden Hour" }) })] });

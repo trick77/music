@@ -21,10 +21,7 @@ export function Search({
   const { current, playing } = usePlayer();
 
   useEffect(() => {
-    if (!q.trim()) {
-      setRes(null);
-      return;
-    }
+    if (!q.trim()) return;
     const timer = setTimeout(() => {
       search(q)
         .then(setRes)
@@ -66,7 +63,10 @@ export function Search({
         <input
           autoFocus
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            if (!e.target.value.trim()) setRes(null);
+          }}
           placeholder="Search songs, artists, genres, playlists…"
           style={{
             flex: 1,

@@ -72,12 +72,17 @@ describe("formatFileSize", () => {
 // and near midnight, the date itself.
 //
 // THIS SUITE MUST RUN IN A NON-UTC ZONE or these tests are theatre: where local ==
-// UTC the mistake is invisible and every fixture passes with the bug present. The
-// `test` script pins TZ=Europe/Zurich (the deploy's zone) — see package.json. The
+// UTC the mistake is invisible and every fixture passes with the bug present.
+// vite.config.ts pins TZ=Europe/Zurich (the deploy's zone, `test.env`). The
 // fixture below is chosen to break there specifically: a positive offset shifts an
 // early-morning UTC stamp *backwards* into the previous day. (A 23:30 fixture only
 // breaks in negative-offset zones, so it would prove nothing here.)
 describe("formatDateAdded", () => {
+  it("runs in the pinned zone, whatever the machine's is", () => {
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(
+      "Europe/Zurich",
+    );
+  });
   it("renders a SQLite timestamp as a readable date", () => {
     expect(formatDateAdded("2026-03-12 09:15:00")).toBe("12 Mar 2026");
   });

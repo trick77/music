@@ -24,7 +24,6 @@
 
 let ctx: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
-let sink: GainNode | null = null; // gain-0 node that keeps the graph pulled but silent
 let analysisEl: HTMLAudioElement | null = null; // the dedicated element we tap
 let source: MediaElementAudioSourceNode | null = null;
 let freq: Uint8Array<ArrayBuffer> | null = null;
@@ -68,14 +67,14 @@ function ensureAnalyser(): AnalyserNode | null {
     // Route analyser -> gain(0) -> destination. The analyser only ever carries the
     // dedicated (silent-by-design) analysis element, so the graph output must be
     // silent; the gain-0 sink still lets `destination` pull the graph so the FFT
-    // keeps updating. (An AnalyserNode not connected onward is not pulled.)
+    // keeps updating. (An AnalyserNode not connected onward is not pulled.) The
+    // connection itself keeps the gain node alive, so nothing else holds it.
     const g = ctx.createGain();
     g.gain.value = 0;
     a.connect(g);
     g.connect(ctx.destination);
     freq = new Uint8Array(a.frequencyBinCount);
     analyser = a;
-    sink = g;
     return a;
   } catch {
     return null;
@@ -295,7 +294,7 @@ export function syncAnalysis(main: HTMLMediaElement | null): void {
 // stopAnalysis tears the whole tap down: the buffer source and its decoded PCM
 // (tens of MB — released so a closed visualizer costs nothing), any in-flight
 // decode, and the fallback element (so its stream stops). The shared
-// ctx/analyser/sink persist and are reused on the next open.
+// ctx and analyser graph persist and are reused on the next open.
 export function stopAnalysis(): void {
   releaseTrackBuffer();
   decodeFailedUrl = null; // a fresh open may retry (transient failures heal)

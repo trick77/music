@@ -141,6 +141,21 @@ function AccountSlot({
   );
 }
 
+// Hairline that separates the rail's purpose groups.
+function Sep() {
+  return (
+    <div
+      aria-hidden
+      style={{
+        width: 28,
+        height: 1,
+        background: "var(--color-border)",
+        margin: "4px 0",
+      }}
+    />
+  );
+}
+
 // Rail is the slim, icon-only left navigation on desktop and a bottom tab bar on
 // mobile. No wordmark (spec §15). The Upload action appears when authenticated;
 // the Studio slot appears only when authenticated AND Studio is configured
@@ -190,19 +205,6 @@ export function Rail({
       </button>
     );
   };
-
-  // Hairline that separates the rail's purpose groups.
-  const Sep = () => (
-    <div
-      aria-hidden
-      style={{
-        width: 28,
-        height: 1,
-        background: "var(--color-border)",
-        margin: "4px 0",
-      }}
-    />
-  );
 
   const iconButton = (label: string, icon: GlyphName, onClick: () => void) => (
     <button

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listGenres, type GenreSummary, type Song } from "./api";
-import { coverUrl, coverInitial } from "./cover";
+import { coverInitial } from "./cover";
 import { fanartUrl } from "./fanart";
 import { daysSinceAdded, formatDayGroup, formatDuration } from "./format";
 import { navigate } from "./router";
@@ -24,16 +24,6 @@ const TAB_LABELS: Record<Tab, string> = {
   unpublished: "Unpublished",
   genres: "Genres",
 };
-
-/**
- * The filter field matches title and artist — the two things a row shows, so a
- * match is always visible in the result rather than hiding in a tag the list
- * doesn't render. Same fields as the playlist page's filter.
- */
-function matchesQuery(song: Song, needle: string): boolean {
-  if (!needle) return true;
-  return `${song.title} ${song.artistName}`.toLowerCase().includes(needle);
-}
 
 /**
  * What the row above the pills calls the things it is counting. "3 of 24
@@ -78,10 +68,15 @@ export function Library({
   // Follow route-driven tab changes (e.g. jumping to /unpublished after an upload)
   // even when Library is already mounted — useState above only seeds the first mount.
   // Pill clicks change `tab` locally without touching `initialTab`, so they aren't
-  // clobbered by this effect.
-  useEffect(() => {
+  // clobbered by this.
+  const [followed, setFollowed] = useState({ initialTab, tabResetKey });
+  if (
+    followed.initialTab !== initialTab ||
+    followed.tabResetKey !== tabResetKey
+  ) {
+    setFollowed({ initialTab, tabResetKey });
     setTab(initialTab);
-  }, [initialTab, tabResetKey]);
+  }
   // Keep the selected pill on screen: landing on /unpublished scrolls the strip
   // to it rather than leaving the active pill off the right edge. `nearest` does
   // NOT mean "never scrolls an ancestor" — with the pill off screen it still
@@ -136,6 +131,9 @@ export function Library({
       const days = daysSinceAdded(song.createdAt, now);
       return {
         song,
+        // Title and artist — the two things a row shows, so a match is always
+        // visible in the result rather than hiding in a tag the list doesn't
+        // render. Same fields as the playlist page's filter.
         haystack: `${song.title} ${song.artistName}`.toLowerCase(),
         all: true,
         favorites: favorites.has(song.id),
@@ -168,9 +166,7 @@ export function Library({
       out[which] = { matching, total };
     }
     return out;
-    // `tabs` and `inCategory` are rebuilt every render but derive only from
-    // `authenticated` and `catalog`, both listed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tabs and inCategory are rebuilt every render but derive only from authenticated and catalog, both listed
   }, [catalog, authenticated, needle]);
 
   const shown = useMemo(() => {
@@ -185,7 +181,7 @@ export function Library({
     if (tab === "recent")
       list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inCategory is rebuilt every render but reads only its arguments
   }, [catalog, tab, needle]);
 
   // "Recently added" breaks into calendar days; every other tab is one flat run.

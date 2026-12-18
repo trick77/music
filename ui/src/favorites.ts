@@ -45,6 +45,7 @@ export function useFavorites(authed: boolean | null) {
   // Anonymous: cross-tab sync via the storage event.
   useEffect(() => {
     if (authed !== false) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the external store as the subscription starts: auth just resolved to anonymous, or another tab wrote since the first render
     setIds(loadFavorites(window.localStorage));
     const onStorage = (e: StorageEvent) => {
       if (e.key === KEY) setIds(loadFavorites(window.localStorage));
@@ -58,6 +59,7 @@ export function useFavorites(authed: boolean | null) {
   // the load window can't compute against it and write the wrong state).
   useEffect(() => {
     if (authed !== true) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a reset keyed on the login, before the fetch
     setIds([]);
     let cancelled = false;
     getFavorites().then(

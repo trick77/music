@@ -28,6 +28,8 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # --- Stage 3: minimal runtime, distroless nonroot (uid/gid 65532) ---
 # static carries the CA certs (OIDC discovery, image, chat and Tavily APIs) and tzdata (TZ).
 FROM gcr.io/distroless/static-debian13:nonroot
+# The base's is /home/nonroot: the default paths (data/music.db, data/media) must land in /data, the volume.
+WORKDIR /
 COPY --from=build /out/music /music
 # Owned by the runtime user: `docker run` without a volume works, and a fresh named volume takes this owner.
 COPY --from=build --chown=65532:65532 /out/data /data

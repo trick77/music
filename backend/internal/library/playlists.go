@@ -11,16 +11,6 @@ import (
 // exactly the playlist's current membership (missing, extra, or duplicate ids).
 var ErrReorderMismatch = errors.New("library: reorder set does not match playlist membership")
 
-// PlaylistSummary is a playlist without its tracks, for list views.
-type PlaylistSummary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	CoverArtID  string `json:"coverArtId"`
-	SongCount   int    `json:"songCount"`
-	Published   bool   `json:"published"`
-}
-
 // playlistCountExpr is the SongCount subquery. For anonymous viewers it counts
 // only published tracks, matching the track list they actually receive.
 func playlistCountExpr(includeUnpublished bool) string {

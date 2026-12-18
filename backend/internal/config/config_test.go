@@ -48,6 +48,18 @@ func TestLoad_devDefaults(t *testing.T) {
 	}
 }
 
+// The healthcheck dials what Load listens on, with or without a valid config.
+func TestListenAddr(t *testing.T) {
+	t.Setenv("BACKEND_SESSION_SECRET", "test-secret")
+	for in, want := range map[string]string{"": ":8080", "127.0.0.1:9000": "127.0.0.1:9000"} {
+		t.Setenv("BACKEND_LISTEN_ADDR", in)
+		cfg, err := Load()
+		if err != nil || cfg.ListenAddr != want || ListenAddr() != want {
+			t.Errorf("BACKEND_LISTEN_ADDR=%q: Load %q (%v), ListenAddr %q, want %q", in, cfg.ListenAddr, err, ListenAddr(), want)
+		}
+	}
+}
+
 func TestLoad_requiresSessionSecret(t *testing.T) {
 	t.Setenv("BACKEND_SESSION_SECRET", "")
 	if _, err := Load(); err == nil {

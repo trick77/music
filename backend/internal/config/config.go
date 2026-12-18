@@ -97,6 +97,10 @@ func env(key, def string) string {
 	return def
 }
 
+// ListenAddr is BACKEND_LISTEN_ADDR or its default. Apart from Load because the
+// container's healthcheck needs the address even when the rest is misconfigured.
+func ListenAddr() string { return env("BACKEND_LISTEN_ADDR", ":8080") }
+
 // Load reads the configuration from BACKEND_* environment variables and returns it.
 func Load() (Config, error) {
 	cfg := Config{
@@ -105,7 +109,7 @@ func Load() (Config, error) {
 		DBPath:        env("BACKEND_DB_PATH", "data/music.db"),
 		MediaDir:      env("BACKEND_MEDIA_DIR", "data/media"),
 		SessionSecret: env("BACKEND_SESSION_SECRET", ""),
-		ListenAddr:    env("BACKEND_LISTEN_ADDR", ":8080"),
+		ListenAddr:    ListenAddr(),
 	}
 	mb, err := strconv.Atoi(env("BACKEND_MAX_UPLOAD_MB", "50"))
 	if err != nil || mb <= 0 {

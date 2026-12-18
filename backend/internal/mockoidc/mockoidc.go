@@ -4,7 +4,7 @@
 // unit suite and the cmd/mockoidc dev binary import it.
 //
 // It hand-rolls RS256 JWT signing and a JWKS document so the production code
-// (coreos/go-oidc) does the actual signature/issuer/audience/expiry checks.
+// (kit/auth over coreos/go-oidc) does the actual signature/issuer/audience/expiry checks.
 package mockoidc
 
 import (
@@ -38,8 +38,15 @@ type Server struct {
 	key      *rsa.PrivateKey
 	mu       sync.Mutex
 	issuer   string
-	codes    map[string]string // authorization code -> nonce
+	codes    map[string]grant // by authorization code
 	tokenTTL time.Duration
+}
+
+// grant is what an authorization code was issued for.
+type grant struct {
+	nonce string
+	// challenge is the S256 PKCE challenge, empty for a client that sent none.
+	challenge string
 }
 
 // New builds a mock server with a fresh RSA key. issuer may be set later with
@@ -55,7 +62,7 @@ func New(issuer string) *Server {
 		Groups:   []string{"music-users"},
 		key:      key,
 		issuer:   strings.TrimRight(issuer, "/"),
-		codes:    map[string]string{},
+		codes:    map[string]grant{},
 		tokenTTL: time.Hour,
 	}
 }
@@ -122,7 +129,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	code := randString(24)
 	s.mu.Lock()
-	s.codes[code] = q.Get("nonce")
+	s.codes[code] = grant{nonce: q.Get("nonce"), challenge: q.Get("code_challenge")}
 	s.mu.Unlock()
 
 	sep := "?"
@@ -143,12 +150,19 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	code := r.PostFormValue("code")
 	s.mu.Lock()
-	nonce, ok := s.codes[code]
+	granted, ok := s.codes[code]
 	delete(s.codes, code)
 	s.mu.Unlock()
 	if !ok {
 		http.Error(w, "invalid code", http.StatusBadRequest)
 		return
+	}
+	if granted.challenge != "" {
+		sum := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
+		if b64.EncodeToString(sum[:]) != granted.challenge {
+			http.Error(w, "invalid code_verifier", http.StatusBadRequest)
+			return
+		}
 	}
 	// oauth2 authenticates the client with HTTP Basic auth by default; fall
 	// back to the form field for clients that post credentials.
@@ -163,7 +177,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		"aud":                clientID,
 		"exp":                now.Add(s.tokenTTL).Unix(),
 		"iat":                now.Unix(),
-		"nonce":              nonce,
+		"nonce":              granted.nonce,
 		"preferred_username": s.Username,
 		"groups":             s.Groups,
 	})

@@ -156,12 +156,6 @@ func boolToInt(b bool) int {
 // handler can distinguish a bad request from a database failure.
 var ErrUnknownSuggestField = errors.New("library: unknown suggest field")
 
-// Suggestion is one typeahead candidate with its usage count.
-type Suggestion struct {
-	Value string `json:"value"`
-	Count int    `json:"count"`
-}
-
 // Suggest returns up to 10 existing values for a field matching q (case-
 // insensitive substring), most-used first.
 //

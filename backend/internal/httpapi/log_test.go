@@ -11,8 +11,8 @@ import (
 // TestRedactErr_stripsQueryStringThroughWrap is the key regression test: the
 // obvious "errors.As + mutate the *url.Error in place" implementation is a
 // no-op once the error has been wrapped with fmt.Errorf's %w, because %w
-// renders and freezes the message at wrap time. auth.Authenticator.Exchange
-// always wraps like this, so this must work through a wrap.
+// renders and freezes the message at wrap time. kit/auth's Callback always
+// wraps like this, so this must work through a wrap.
 func TestRedactErr_stripsQueryStringThroughWrap(t *testing.T) {
 	inner := &url.Error{
 		Op:  "Post",

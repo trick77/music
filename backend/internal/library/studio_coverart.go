@@ -6,21 +6,6 @@ import (
 	"errors"
 )
 
-// StudioCoverArt is a persisted Studio cover-art image. Image path, prompt,
-// model, seed, and error are server-only and never serialized to clients.
-type StudioCoverArt struct {
-	ID     string
-	Status string
-	Width  int
-	Height int
-
-	ImagePath string
-	Prompt    string
-	Model     string
-	ErrorMsg  string
-	Seed      *int64
-}
-
 const studioCoverArtSelect = `SELECT id, status, width, height, image_path,
 	COALESCE(prompt,''), COALESCE(model,''), COALESCE(error,''), seed FROM studio_coverart`
 

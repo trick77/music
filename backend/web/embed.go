@@ -8,8 +8,17 @@ import (
 	"strings"
 )
 
+// distFS is the Vite build, or only .gitkeep in a fresh clone (ship check empties
+// the directory before the UI build; the image builds its own).
+//
 //go:embed all:dist
 var distFS embed.FS
+
+// placeholder is what a binary built without its UI answers on navigation
+// routes, with a 503, instead of a directory listing or a blank 200.
+//
+//go:embed placeholder.html
+var placeholder []byte
 
 // AssetsPrefix is the path Vite emits content-hashed bundles under. A file there
 // is immutable by construction: its name changes whenever its bytes do. Static
@@ -54,62 +63,77 @@ func CacheControl(path string) string {
 // This is exported because the SPA fallback is not the only thing in front of
 // it: httpapi wraps the handler with the share-meta layer, whose own catch-all
 // would otherwise answer the probe with an Open-Graph-injected shell before
-// SPAHandler ever ran. Both must agree, so both ask here.
+// the SPA ever ran. Both must agree, so both ask here.
 func IsDeliberate404(path string) bool {
 	return path == "/favicon.ico" || path == "/favicon.svg"
 }
 
-// SPAHandler serves the embedded dist directory; unknown paths fall back to
-// index.html so client-side routing works.
-func SPAHandler() http.Handler {
+// SPA serves a built frontend; unknown paths fall back to index.html so
+// client-side routing works.
+//
+// Not kit's spa.Handler: that sends no Cache-Control on the files at the dist
+// root, and sw.js or the manifest without one is the stale-client bug
+// CacheControl exists for.
+type SPA struct {
+	dist  fs.FS
+	files http.Handler
+}
+
+// New serves dist, a Vite build; tests pass their own.
+func New(dist fs.FS) *SPA {
+	return &SPA{dist: dist, files: http.FileServer(http.FS(dist))}
+}
+
+// Embedded serves the frontend built into this binary.
+func Embedded() *SPA {
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
 		panic(err) // dist is embedded at build time; a failure is a programmer error
 	}
-	fileServer := http.FileServer(http.FS(sub))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if IsDeliberate404(r.URL.Path) {
-			http.NotFound(w, r)
+	return New(sub)
+}
+
+// ServeHTTP serves the file at the path, else the shell; the placeholder and a
+// 503 when there is no shell.
+func (s *SPA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if IsDeliberate404(r.URL.Path) {
+		http.NotFound(w, r)
+		return
+	}
+	if !s.HasFile(r.URL.Path) {
+		if !s.HasFile("/index.html") {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write(placeholder)
 			return
 		}
-		if _, err := fs.Stat(sub, trimLeadingSlash(r.URL.Path)); err != nil && r.URL.Path != "/" {
+		if r.URL.Path != "/" {
 			r = r.Clone(r.Context())
 			r.URL.Path = "/"
 		}
-		// Keyed on the (possibly rewritten) path: an unknown route now serves the
-		// index shell and must get the shell's no-cache, not an asset's immutable.
-		w.Header().Set("Cache-Control", CacheControl(r.URL.Path))
-		fileServer.ServeHTTP(w, r)
-	})
+	}
+	// Keyed on the (possibly rewritten) path: an unknown route now serves the
+	// index shell and must get the shell's no-cache, not an asset's immutable.
+	w.Header().Set("Cache-Control", CacheControl(r.URL.Path))
+	s.files.ServeHTTP(w, r)
 }
 
-// IndexHTML returns the embedded index.html shell bytes. Used by the server to
-// inject per-route Open Graph tags for shared-link previews (crawlers do not
-// run JS), while humans still receive the same shell and boot the SPA.
-func IndexHTML() ([]byte, error) {
-	return distFS.ReadFile("dist/index.html")
-}
+// IndexHTML returns the index.html shell bytes, an error when the UI was not
+// built. Used by the server to inject per-route Open Graph tags for shared-link
+// previews (crawlers do not run JS), while humans still receive the same shell
+// and boot the SPA.
+func (s *SPA) IndexHTML() ([]byte, error) { return fs.ReadFile(s.dist, "index.html") }
 
-// HasFile reports whether path resolves to an embedded static file (icon,
-// manifest, hashed bundle, …) rather than an SPA route. It mirrors SPAHandler's
-// own fallback test, so the share-meta layer can inject default Open Graph tags
-// for navigation routes only and never wrap a real asset (e.g. /icon.svg) in
-// HTML. The root path "/" is not a file and yields false, as intended.
+// HasFile reports whether path resolves to a static file (icon, manifest, hashed
+// bundle, …) rather than an SPA route, so the share-meta layer can inject default
+// Open Graph tags for navigation routes only and never wrap a real asset (e.g.
+// /icon.svg) in HTML. The root path "/" is not a file and yields false, as
+// intended.
 //
 // /favicon.ico is not among them — nothing ships at that path, so this reports
-// false for it and SPAHandler 404s it before the question arises.
-func HasFile(path string) bool {
-	sub, err := fs.Sub(distFS, "dist")
-	if err != nil {
-		return false
-	}
-	_, err = fs.Stat(sub, trimLeadingSlash(path))
+// false for it and the SPA 404s it before the question arises.
+func (s *SPA) HasFile(path string) bool {
+	_, err := fs.Stat(s.dist, strings.TrimPrefix(path, "/"))
 	return err == nil
-}
-
-func trimLeadingSlash(p string) string {
-	if len(p) > 0 && p[0] == '/' {
-		return p[1:]
-	}
-	return p
 }

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trick77/music/internal/config"
 	"github.com/trick77/music/internal/store"
@@ -12,7 +13,7 @@ import (
 )
 
 // The SPA shell must be revalidated on every load through the ASSEMBLED server —
-// the real mux plus the real embedded SPA handler, not web.SPAHandler() alone.
+// the real mux plus the real SPA handler, not web.SPA alone.
 // Shell responses name the content-hashed bundles, and embed.FS supplies no
 // Last-Modified (zero ModTime) and net/http no ETag, so without an explicit
 // Cache-Control a browser may heuristically cache the shell indefinitely and keep
@@ -28,7 +29,7 @@ func TestAssembledServer_shellIsRevalidated(t *testing.T) {
 		DevUser:  config.DevUserConfig{Username: "dev"},
 		MediaDir: t.TempDir(),
 	}
-	h := New(cfg, st, web.SPAHandler())
+	h := New(cfg, st, web.New(builtDist()))
 
 	// "/index.html" is canonicalised to "/" by http.FileServer (301); the header
 	// still has to be right on the redirect, since a cached 301 is just as sticky.
@@ -39,6 +40,8 @@ func TestAssembledServer_shellIsRevalidated(t *testing.T) {
 		{"/", http.StatusOK},
 		{"/index.html", http.StatusMovedPermanently},
 		{"/library", http.StatusOK},
+		{"/sw.js", http.StatusOK},
+		{"/icon.svg", http.StatusOK},
 	} {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest("GET", tc.path, nil))
@@ -47,6 +50,28 @@ func TestAssembledServer_shellIsRevalidated(t *testing.T) {
 		}
 		if got := rr.Header().Get("Cache-Control"); got != "no-cache" {
 			t.Errorf("GET %s Cache-Control = %q, want %q", tc.path, got, "no-cache")
+		}
+	}
+}
+
+// A binary built without its UI says so on navigation routes, through the
+// share-meta layer too, and still answers the API.
+func TestAssembledServer_withoutAUI(t *testing.T) {
+	st, err := store.Open(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	h := New(config.Config{AuthMode: config.AuthModeDev, MediaDir: t.TempDir()}, st,
+		web.New(fstest.MapFS{".gitkeep": {}}))
+	for path, want := range map[string]int{
+		"/": http.StatusServiceUnavailable, "/library": http.StatusServiceUnavailable,
+		"/song/abc": http.StatusServiceUnavailable, "/api/songs": http.StatusOK,
+	} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
+		if rr.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, rr.Code, want)
 		}
 	}
 }

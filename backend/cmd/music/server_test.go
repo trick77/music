@@ -1,13 +1,21 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
+	"regexp"
+	"strings"
 	"testing"
+	"time"
 )
 
+// The timeouts come from kit; this pins the ones music depends on, so a kit
+// bump that changes them fails here and not on somebody's upload.
+//
 // ReadHeaderTimeout is the slow-loris bound: with it at zero, a client can open
 // a connection, dribble headers forever, and hold a goroutine and a file
-// descriptor. Asserting non-zero stops a later edit from silently reverting it.
+// descriptor.
 //
 // ReadTimeout and WriteTimeout must both stay ZERO, and that is not an
 // oversight:
@@ -18,25 +26,56 @@ import (
 //     4 minute studio loop would die at the deadline.
 //   - WriteTimeout would truncate the studio endpoint's text/event-stream
 //     response.
-func TestNewServerSetsHeaderTimeoutOnly(t *testing.T) {
+func TestServerSetsHeaderTimeoutOnly(t *testing.T) {
 	srv := newServer(":9999", http.NewServeMux())
 
-	if srv.Addr != ":9999" {
-		t.Errorf("Addr = %q, want :9999", srv.Addr)
+	if srv.ReadHeaderTimeout != 10*time.Second {
+		t.Errorf("ReadHeaderTimeout = %v, want 10s", srv.ReadHeaderTimeout)
 	}
-	if srv.Handler == nil {
-		t.Error("Handler is nil")
-	}
-	if srv.ReadHeaderTimeout == 0 {
-		t.Error("ReadHeaderTimeout is 0, which leaves the slow-loris hole open")
-	}
-	if srv.IdleTimeout == 0 {
-		t.Error("IdleTimeout is 0, so keep-alive connections are never reaped")
+	if srv.IdleTimeout != 120*time.Second {
+		t.Errorf("IdleTimeout = %v, want 120s", srv.IdleTimeout)
 	}
 	if srv.ReadTimeout != 0 {
 		t.Errorf("ReadTimeout = %v, want 0: it would cut off large uploads and cancel the studio loop", srv.ReadTimeout)
 	}
 	if srv.WriteTimeout != 0 {
 		t.Errorf("WriteTimeout = %v, want 0: it would truncate the SSE stream", srv.WriteTimeout)
+	}
+}
+
+func TestSetupLogging(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	rfc3339 := regexp.MustCompile(`(?m)^time=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+(Z|[+-]\d\d:\d\d) level=`)
+	for _, tc := range []struct {
+		level       string
+		debug, info bool
+		complains   bool
+	}{
+		{level: "", info: true},
+		{level: "info", info: true},
+		{level: " DEBUG ", debug: true, info: true},
+		{level: "warning"},
+		{level: "error"},
+		{level: "verbose", info: true, complains: true},
+	} {
+		var buf bytes.Buffer
+		setupLogging(tc.level, &buf)
+		slog.Debug("a-debug-line")
+		slog.Info("an-info-line")
+		slog.Error("an-error-line")
+		out := buf.String()
+		if got := strings.Contains(out, "a-debug-line"); got != tc.debug {
+			t.Errorf("level %q: debug logged = %v", tc.level, got)
+		}
+		if got := strings.Contains(out, "an-info-line"); got != tc.info {
+			t.Errorf("level %q: info logged = %v", tc.level, got)
+		}
+		if got := strings.Contains(out, "BACKEND_LOG_LEVEL"); got != tc.complains {
+			t.Errorf("level %q: complained = %v: %s", tc.level, got, out)
+		}
+		if n := strings.Count(out, "\n"); len(rfc3339.FindAllString(out, -1)) != n || n == 0 {
+			t.Errorf("level %q: a line without an RFC3339 timestamp:\n%s", tc.level, out)
+		}
 	}
 }

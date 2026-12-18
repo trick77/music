@@ -5,12 +5,6 @@ import (
 	"fmt"
 )
 
-// TopTenEntry is a song with its global play count for the chart.
-type TopTenEntry struct {
-	Song
-	Plays int `json:"plays"`
-}
-
 // RecordPlay appends one qualified-play row for songID. It validates the song
 // exists first so a bogus id can't create an orphan/counted row (returns
 // sql.ErrNoRows for an unknown song).

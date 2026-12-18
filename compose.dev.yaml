@@ -1,8 +1,19 @@
 services:
+  # A music-data volume from before the image ran as 65532 belongs to another uid; a fresh one already fits.
+  music-init:
+    image: alpine
+    command: chown -R 65532:65532 /data
+    volumes:
+      - music-data:/data
+
   music:
     build:
       context: .
       dockerfile: backend/Containerfile
+    user: "65532:65532"
+    depends_on:
+      music-init:
+        condition: service_completed_successfully
     ports:
       - "8080:8080"
     environment:

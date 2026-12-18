@@ -3,14 +3,6 @@
 # `make dev` / `make run` start the binary with cwd=backend, so the default
 # BACKEND_DB_PATH and BACKEND_MEDIA_DIR land here, not in /data.
 /backend/data/
-node_modules/
-ui/dist/
-# Test coverage output (make backend-coverage / make fe-coverage)
-/coverage/
-ui/coverage/
-# Built SPA assets are not tracked; only the placeholder index.html is.
-backend/web/dist/*
-!backend/web/dist/index.html
 .env
 # Playwright MCP scratch output
 .playwright-mcp/
@@ -22,3 +14,13 @@ backend/web/dist/*
 # Python bytecode
 __pycache__/
 *.pyc
+
+# ship:begin (owned by ship init; the repo's own lines go above the begin marker)
+# What the gate and the UI build write into the tree.
+coverage/ui/
+ui/node_modules/
+ui/*.tsbuildinfo
+# The UI build the Go binary embeds; .gitkeep stays tracked so go:embed's dir exists in a fresh clone.
+backend/web/dist/*
+!backend/web/dist/.gitkeep
+# ship:end

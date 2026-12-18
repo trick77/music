@@ -1,7 +1,8 @@
 services:
   music:
     image: ghcr.io/trick77/music:latest
-    user: "1000:1000"
+    # distroless nonroot's own uid, never 1000 (the host's first user). Host ./data must belong to it, see volumes.
+    user: "65532:65532"
     restart: unless-stopped
     environment:
       # The host's zone, from TIMEZONE in .env (the container's TZ).
@@ -36,7 +37,7 @@ services:
       BACKEND_ALIGN_URL: "${BACKEND_ALIGN_URL:-http://align:8000}"
       BACKEND_ALIGN_TIMEOUT: "${BACKEND_ALIGN_TIMEOUT:-10m}"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      test: ["CMD", "/music", "healthcheck"]
       interval: 60s
       timeout: 5s
       start_period: 30s
@@ -45,7 +46,7 @@ services:
     volumes:
       # Single on-disk bind mount: holds music.db* (WAL) and the media root
       # (media/songs, media/covers, media/fanart + on-disk image cache).
-      # Host prep before first run: mkdir -p data && sudo chown -R 1000:1000 data
+      # Host prep before first run: mkdir -p data && sudo chown -R 65532:65532 data
       - ./data:/data
     networks:
       - traefik

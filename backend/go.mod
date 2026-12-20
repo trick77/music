@@ -9,7 +9,7 @@ require (
 	github.com/ncruces/go-sqlite3 v0.39.0
 	github.com/trick77/ship/kit v0.25.0
 	github.com/trick77/ship/kit/auth v0.4.7
-	github.com/trick77/toolkit v0.18.0
+	github.com/trick77/toolkit v0.18.1
 	golang.org/x/image v0.49.0
 )
 

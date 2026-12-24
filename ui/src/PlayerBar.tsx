@@ -370,7 +370,9 @@ export function PlayerBar({
                 // Negative z-index keeps it under the in-flow karaoke body, which is
                 // unpositioned and would otherwise paint below this absolute layer.
                 zIndex: -1,
-                background: `linear-gradient(180deg, rgba(20,20,18,0.45), rgba(20,20,18,0.72)), url(${coverUrl(song.coverArtId, "hero")}) center/cover`,
+                // Darkest at the two ends, where muted chrome sits (close, artist,
+                // scrubber); a white cover would otherwise swallow it.
+                background: `linear-gradient(180deg, rgba(20,20,18,0.7), rgba(20,20,18,0.58) 40%, rgba(20,20,18,0.82)), url(${coverUrl(song.coverArtId, "hero")}) center/cover`,
                 filter: "blur(60px) saturate(1.4)",
                 transform: "scale(1.35)",
               }}

@@ -217,9 +217,14 @@ function LineRow({ line }: { line: AlignedLine }) {
 // removed; recoverable from git history), themed to loom tokens
 // (var(--color-*) / var(--font-serif)).
 const KV_CSS = `
+/* The opaque band has to bracket the reading line, and that line is NOT at 40%
+   of this box: the loop parks it at 40% of the WINDOW, measured from the stage's
+   top, while the stage is only what the chip above and the controls below leave
+   over, about 60% of the window. So it lands at 59 to 67% of the stage, and a
+   wrapped line reaches lower still. */
 .kv-stage { position:relative; z-index:2; height:100%; overflow:hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 60%, transparent 84%);
-  mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 60%, transparent 84%); }
+  -webkit-mask-image: linear-gradient(180deg, transparent 6%, #000 36%, #000 82%, transparent 98%);
+  mask-image: linear-gradient(180deg, transparent 6%, #000 36%, #000 82%, transparent 98%); }
 .kv-inner { position:absolute; left:0; right:0; padding:0 max(24px, 8vw);
   transition: transform .55s cubic-bezier(.22,.61,.20,1); will-change: transform; }
 /* Centred, one line at a time: the active line is set large and the rest step

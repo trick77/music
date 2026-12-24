@@ -87,7 +87,8 @@ html {
 
 /* ── Phase 6 immersive utilities ─────────────────────────────────────────── */
 
-/* Rank numbers use Anthropic Sans with tabular figures (spec §15). */
+/* Numbers that sit in a column use tabular figures. Sans by default; the Home
+   chart overrides the family to set its ranks in serif. */
 .rank-num {
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
@@ -150,57 +151,124 @@ html {
   will-change: transform;
   touch-action: pan-y; /* let the page scroll vertically; we handle horizontal drags */
 }
+/* The hero's three measures live on the panel, because the slides AND the
+   stationary action row and dots (siblings of the track, not children of a
+   slide) are laid out from them: --hero-pad is the inner margin, --sleeve the
+   front cover's edge, --hero-gap the gutter between copy and covers. */
+.hero {
+  --hero-pad: clamp(1.25rem, 3vw, 2.5rem);
+  --sleeve: clamp(220px, 26vw, 320px);
+  --hero-gap: clamp(1.5rem, 4vw, 3rem);
+}
+/* One slide: the song's copy on the left, its cover stack on the right, both
+   resting on the slide's bottom edge. */
 .hero-slide {
   flex: 0 0 100%;
   position: relative;
-  display: flex;
-  align-items: flex-end;
-  min-height: clamp(320px, 52vh, 560px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--hero-gap);
+  padding: var(--hero-pad);
 }
-/* Desktop (pointer devices, not touch tablets) gets a shorter band so the hero
-   stops eating half the viewport and real content shows above the fold. Phones
-   (<=720px) and iPad-class touch tablets (<=1024px, coarse) keep the tall,
-   poster-like hero via the base rule above. */
-@media (min-width: 1025px), (min-width: 721px) and (pointer: fine) {
-  .hero-slide {
-    min-height: clamp(300px, 34vh, 380px);
-  }
+.hero-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: clamp(2.4rem, 5.4vw, 4.6rem);
+  line-height: 1.02;
+  letter-spacing: -0.012em;
+  color: var(--color-ink);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 /* Sliding copy (eyebrow/title/artist). Its bottom padding clears the stationary
-   action row + pills below; phones need more since the actions wrap to two rows. */
+   action row + pills below: 28px of dots band, one 40px row of actions and 20px
+   of air. Below 1000px the copy column is too narrow for three actions in a
+   row, so the reserve grows by the second row they wrap onto. */
 .hero-copy {
   position: relative;
-  max-width: 640px;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
-  padding-bottom: 6.5rem;
+  min-width: 0;
+  padding-bottom: 88px;
 }
-@media (max-width: 720px) {
+@media (max-width: 1000px) {
   .hero-copy {
-    padding-bottom: 9.5rem;
+    padding-bottom: 136px;
   }
 }
+/* The cover stack. Every sleeve stands on the stack's bottom edge; the ones
+   behind are smaller, pushed right and darkened, so they read as depth rather
+   than as three equal tiles. A lone song gets a stack exactly one cover wide. */
+.hero-stack {
+  position: relative;
+  width: calc(var(--sleeve) * 1.25);
+  height: var(--sleeve);
+}
+.hero-stack[data-depth="1"] {
+  width: var(--sleeve);
+}
+.hero-stack[data-depth="2"] {
+  width: calc(var(--sleeve) * 1.19);
+}
+.hero-sleeve {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--sleeve);
+  height: var(--sleeve);
+  z-index: 3;
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+.hero-sleeve:nth-child(2) {
+  left: calc(var(--sleeve) * 0.35);
+  width: calc(var(--sleeve) * 0.84);
+  height: calc(var(--sleeve) * 0.84);
+  z-index: 2;
+  filter: brightness(0.72);
+}
+.hero-sleeve:nth-child(3) {
+  left: calc(var(--sleeve) * 0.58);
+  width: calc(var(--sleeve) * 0.67);
+  height: calc(var(--sleeve) * 0.67);
+  z-index: 1;
+  filter: brightness(0.5);
+}
 /* Stationary action row — pinned to the panel (bottom-left, above the pills) so
-   it stays put while the slides move under it; it acts on the current slide. */
+   it stays put while the slides move under it; it acts on the current slide.
+   Its right edge stops at the copy column, so it wraps instead of running over
+   the covers. */
 .hero-actions {
   position: absolute;
-  left: clamp(1.25rem, 3vw, 2.5rem);
-  right: clamp(1.25rem, 3vw, 2.5rem);
-  bottom: clamp(2.75rem, 3.5vw, 3.25rem);
+  left: var(--hero-pad);
+  right: calc(var(--hero-pad) + var(--sleeve) * 1.25 + var(--hero-gap));
+  bottom: calc(var(--hero-pad) + 28px);
   display: flex;
-  gap: 0.7rem;
+  gap: 0.6rem;
   flex-wrap: wrap;
-  z-index: 2;
-  max-width: 640px;
+  z-index: 4;
 }
 .hero-dots {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 16px;
+  left: var(--hero-pad);
+  bottom: var(--hero-pad);
   display: flex;
-  justify-content: center;
   gap: 8px;
-  z-index: 3;
+  z-index: 4;
+}
+@media (max-width: 720px) {
+  .hero {
+    --sleeve: 200px;
+  }
+  .hero-slide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-stack {
+    order: -1;
+  }
+  .hero-actions {
+    right: var(--hero-pad);
+  }
 }
 .hero-dots button {
   position: relative;
@@ -219,10 +287,10 @@ html {
    overlap its neighbour's and the wrong slide would win the tap. A dot target
    that reaches 40px WIDE needs the dots spaced further apart, which is a
    deliberate design call, not something to sneak in behind a hit-area fix.
-   The -16px and .hero-dots' `bottom: 16px` are a pair: the halo's lower edge
-   lands exactly on the hero's (overflow-hidden) bottom edge, so it can't spill
-   onto the section below — and lowering that offset would silently clip the
-   target instead of failing loudly. Move one, re-measure the other. */
+   The -16px is bounded on both sides: --hero-pad never drops under 20px, so the
+   halo's lower edge stays inside the hero's (overflow-hidden) box, and the
+   action row starts 28px above the dots' baseline, 4px clear of the halo's top.
+   Change the pad's minimum or that 28px and re-measure this. */
 .hero-dots button::after {
   content: "";
   position: absolute;
@@ -498,7 +566,7 @@ html {
    the dock now stands on. Without this the last row of every list would sit
    under the bottom furniture with no scroll left to reach it. */
 .page-shell {
-  max-width: 1080px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 1.5rem 1.25rem calc(9rem + var(--tabbar-h) + var(--safe-b));
 }
@@ -526,16 +594,17 @@ html {
   }
 }
 
-/* Top-ten row: 4-col grid (rank | cover | title | actions) on tablet+/desktop;
-   phones drop the rank number to give the title/artist more room. iPad (≥721px)
-   keeps the full layout. The chart shows RANK ONLY — never a play count; the
-   count lives on the tag editor's Info tab (docs/design-system.md). */
+/* Top-ten row: 5-col grid (rank | cover | title | length | actions) on
+   tablet+/desktop; phones drop the rank number and the length to give the
+   title/artist more room. iPad (≥721px) keeps the full layout. The chart shows
+   RANK ONLY — never a play count; the count lives on the tag editor's Info tab
+   (docs/design-system.md). */
 .top-row {
   display: grid;
-  grid-template-columns: 2.2rem 48px 1fr auto;
+  grid-template-columns: 2.4rem 52px 1fr auto auto;
   align-items: center;
   gap: 0.85rem;
-  padding: 0.5rem 0;
+  padding: 0.55rem 0;
   border-bottom: 1px solid var(--color-border);
 }
 /* Wrapper for a row's genre pills. display:contents keeps the chips as flex
@@ -547,9 +616,10 @@ html {
 }
 @media (max-width: 720px) {
   .top-row {
-    grid-template-columns: 48px 1fr auto;
+    grid-template-columns: 52px 1fr auto;
   }
-  .top-rank {
+  .top-rank,
+  .top-dur {
     display: none;
   }
   .top-genres {
@@ -558,7 +628,7 @@ html {
 }
 /* The chart splits into two columns once the page can give each one a full row.
    A row needs ~400px before the title starts truncating early; .page-shell caps
-   content at 1080px and spends 2.5rem on padding, so 1000px of viewport is the
+   content at 1120px and spends 2.5rem on padding, so 1000px of viewport is the
    first width where both columns clear that. Below it the rule never applies and
    the rows stack exactly as before.
 
@@ -583,8 +653,16 @@ html {
    inset, so offsetting by both would double-count it: the dock drops its own
    padding there instead. */
 .player-dock {
+  left: 0;
+  right: 0;
   bottom: 0;
   padding-bottom: var(--safe-b);
+  background: color-mix(in srgb, var(--color-panel) 92%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.player-dock-seek {
+  padding-top: 0.7rem;
 }
 @media (max-width: 720px) {
   .player-dock {
@@ -592,28 +670,49 @@ html {
     padding-bottom: 0;
   }
 }
-
-/* Instead of a hard border, the scrolling page fades into the dock through a
-   soft gradient just above it (all viewports). The fade starts past the fixed
-   64px desktop rail so it never dims the rail's lowest icons; on phones the rail
-   becomes a bottom tab bar, so it runs full-width. */
-.player-dock::before {
-  content: "";
-  position: absolute;
-  left: 64px;
-  right: 0;
-  top: -24px;
-  height: 24px;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    transparent,
-    color-mix(in srgb, var(--color-panel) 92%, transparent)
-  );
+/* Beside the rail the dock is an island: it floats 16px off the floor, stops
+   24px short of the rail and of the right edge, and is centred in what is left
+   once it reaches its 1072px cap (left/right + max-width + auto margins is what
+   centres a fixed box). It sits on the elevated surface, since it now hovers
+   over the page like a menu does rather than closing it off like a footer. The
+   scrubber is inset so its track ends before the rounded corners start. */
+@media (min-width: 721px) {
+  .player-dock {
+    left: calc(64px + 24px);
+    right: 24px;
+    bottom: calc(16px + var(--safe-b));
+    max-width: 1072px;
+    margin: 0 auto;
+    padding-bottom: 0;
+    border: 1px solid var(--color-elevated-border);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--color-elevated) 86%, transparent);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  }
+  .player-dock-seek {
+    padding: 0.7rem 18px 0;
+  }
 }
+
+/* On phones, instead of a hard border, the scrolling page fades into the dock
+   through a soft gradient just above it. The desktop island has its own edge and
+   shadow, so it gets none. */
 @media (max-width: 720px) {
   .player-dock::before {
+    content: "";
+    position: absolute;
     left: 0;
+    right: 0;
+    top: -24px;
+    height: 24px;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in srgb, var(--color-panel) 92%, transparent)
+    );
   }
 }
 

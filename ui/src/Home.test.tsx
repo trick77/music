@@ -306,6 +306,26 @@ describe("Home top ten", () => {
     );
   });
 
+  it("when a row's length is known, then the row states it", async () => {
+    mocked.getHome.mockResolvedValue(
+      feed({ topTen: [top({ durationMs: 225000 })] }),
+    );
+
+    await renderHome();
+
+    expect(screen.getByText("3:45")).toBeInTheDocument();
+  });
+
+  it("when a row's length is unknown, then no made-up zero length is shown", async () => {
+    mocked.getHome.mockResolvedValue(
+      feed({ topTen: [top({ durationMs: 0 })] }),
+    );
+
+    await renderHome();
+
+    expect(screen.queryByText("0:00")).not.toBeInTheDocument();
+  });
+
   it("when the chart is rendered, then every row is numbered in order", async () => {
     mocked.getHome.mockResolvedValue(feed({ topTen: two }));
 

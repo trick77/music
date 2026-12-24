@@ -11,7 +11,7 @@ import { NowPlayingBars } from "./NowPlayingBars";
 // light up.
 type Props = {
   song: Song;
-  size: number; // square px for the container
+  size: number | string; // square container: px, or a CSS length where it must respond to the viewport
   radius: number;
   imgSize?: ImageSize; // cover variant to request ("thumb" | "card" | "hero")
   fallbackText?: string; // defaults to coverInitial(song.title)

@@ -76,6 +76,23 @@ function threeItems(): HeroItem[] {
   ];
 }
 
+function coveredItems(): HeroItem[] {
+  return threeItems().map((it, i) =>
+    item({ song: { ...it.song, coverArtId: `c${i + 1}` } }),
+  );
+}
+
+function slides(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(".hero-slide"));
+}
+
+// The cover stack of one slide, front to back, as the image URLs it requests.
+function stackCovers(slide: HTMLElement): string[] {
+  return Array.from(
+    slide.querySelectorAll<HTMLImageElement>(".hero-stack img"),
+  ).map((img) => img.getAttribute("src") ?? "");
+}
+
 function renderHero(props: Partial<Parameters<typeof Hero>[0]> = {}) {
   const onPlay = vi.fn();
   const onShare = vi.fn();
@@ -209,16 +226,55 @@ describe("Hero slide content", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("when a song beyond the first has cover art, then its own cover backs the slide", () => {
-    const items = threeItems();
-    items[1] = item({
-      song: song({ id: "s2", title: "Nightcall", coverArtId: "c9" }),
-    });
-    const { container } = renderHero({ items, hero: homeHero() });
+  it("when a slide is shown, then its cover leads a stack of the next two songs", () => {
+    const { container } = renderHero({ items: coveredItems() });
 
-    // Only the #1 slide gets the starred fanart; the rest fall back to their cover.
-    expect(container.innerHTML).toContain("/api/cover/c9?size=hero");
-    expect(container.innerHTML).toContain("/api/fanart/f1?size=hero");
+    expect(stackCovers(slides(container)[1])).toEqual([
+      "/api/cover/c1?size=hero",
+      "/api/cover/c2?size=card",
+      "/api/cover/c3?size=card",
+    ]);
+  });
+
+  it("when the last slide is shown, then its stack wraps round to the first songs", () => {
+    const { container } = renderHero({ items: coveredItems() });
+
+    expect(stackCovers(slides(container)[3])).toEqual([
+      "/api/cover/c3?size=hero",
+      "/api/cover/c1?size=card",
+      "/api/cover/c2?size=card",
+    ]);
+  });
+
+  it("when there are only two songs, then the stack holds each of them once", () => {
+    const { container } = renderHero({ items: coveredItems().slice(0, 2) });
+
+    expect(stackCovers(slides(container)[1])).toEqual([
+      "/api/cover/c1?size=hero",
+      "/api/cover/c2?size=card",
+    ]);
+  });
+
+  it("when there is a single song, then its cover stands alone", () => {
+    const { container } = renderHero({ items: coveredItems().slice(0, 1) });
+
+    expect(stackCovers(slides(container)[0])).toEqual([
+      "/api/cover/c1?size=hero",
+    ]);
+  });
+
+  it("when a hero is starred, then its fanart backs the first slide only", () => {
+    const { container } = renderHero({
+      items: coveredItems(),
+      hero: homeHero(),
+    });
+
+    // Child 0 is the clone of the last slide, 1..3 the real ones, 4 the clone of
+    // the first: the fanart belongs to #1 and to nothing else.
+    const withFanart = slides(container).map((s) =>
+      s.innerHTML.includes("/api/fanart/f1?size=hero"),
+    );
+    expect(withFanart).toEqual([false, true, false, false, true]);
   });
 });
 

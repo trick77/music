@@ -16,7 +16,7 @@ func recovery(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				slog.Error("panic recovered", "err", rec, "path", r.URL.Path, "stack", string(debug.Stack()))
+				slog.Error("panic recovered", "panic", rec, "path", r.URL.Path, "stack", string(debug.Stack()))
 				http.Error(w, "internal server error", http.StatusInternalServerError)
 			}
 		}()
@@ -67,8 +67,8 @@ func (rec *statusRecorder) Unwrap() http.ResponseWriter {
 	return rec.ResponseWriter
 }
 
-// logging logs each request with method, path, status, and duration.
-func logging(next http.Handler) http.Handler {
+// logRequests logs each request with method, path, status, and duration.
+func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w}
@@ -95,7 +95,7 @@ func logging(next http.Handler) http.Handler {
 			slog.String("path", r.URL.Path),
 			slog.String("ip", clientIP(r)),
 			slog.Int("status", rec.status),
-			slog.String("dur", time.Since(start).String()),
+			slog.Duration("took", time.Since(start)),
 		)
 	})
 }

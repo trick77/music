@@ -363,7 +363,7 @@ func TestStudioRefine_gating(t *testing.T) {
 // rather than tearing down the server. Driven directly because the assembled
 // mux has no route that panics on demand.
 func TestRecovery_panicBecomes500(t *testing.T) {
-	h := logging(recovery(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+	h := logRequests(recovery(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
 		panic("boom")
 	})))
 	rr := httptest.NewRecorder()
@@ -402,7 +402,7 @@ func TestStatusRecorder_forwardsWriterCapabilities(t *testing.T) {
 		rec.Flush()
 	})
 	rr := httptest.NewRecorder()
-	logging(inner).ServeHTTP(rr, httptest.NewRequest("GET", "/api/thing", nil))
+	logRequests(inner).ServeHTTP(rr, httptest.NewRequest("GET", "/api/thing", nil))
 
 	if !gotUnwrap {
 		t.Fatal("Unwrap was never exercised")

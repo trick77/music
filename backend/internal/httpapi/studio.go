@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/config"
 	"github.com/trick77/music/internal/library"
 	"github.com/trick77/music/internal/studio"
@@ -93,7 +95,7 @@ func (h *studioHandlers) generate(w http.ResponseWriter, r *http.Request) {
 	// as the SSE stream closes (and ctx is bound to the request timeout above),
 	// which would abort the insert.
 	if err := h.repo.CreateStudioRun(context.WithoutCancel(r.Context()), run); err != nil {
-		slog.Error("studio: store run", "err", err)
+		slog.Error("store run failed", "area", "studio", logging.Err(err))
 		return
 	}
 	stream("saved", map[string]string{"id": id})
@@ -149,7 +151,7 @@ func (h *studioHandlers) refine(w http.ResponseWriter, r *http.Request) {
 	// and on a cancellation-free context for the same reason too.
 	if h.repo != nil && req.HistoryID != "" {
 		if err := h.repo.UpdateStudioRunLyrics(context.WithoutCancel(r.Context()), req.HistoryID, lyrics, true); err != nil {
-			slog.Error("studio: update run lyrics", "err", err)
+			slog.Error("update run lyrics failed", "area", "studio", logging.Err(err))
 		}
 	}
 }

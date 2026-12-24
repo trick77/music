@@ -232,6 +232,42 @@ func TestBFLClientGenerateReturnsValidationError(t *testing.T) {
 	}
 }
 
+// The error is logged and stored: it must not carry the signature of the image URL.
+func TestBFLClientGenerateDownloadErrorHidesSignature(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/flux-2-klein-4b":
+			writeJSON(t, w, map[string]any{
+				"id":          "task-1",
+				"polling_url": serverURL(r) + "/v1/get_result?id=task-1",
+			})
+		case "/v1/get_result":
+			writeJSON(t, w, map[string]any{
+				"id": "task-1", "status": "Ready",
+				"result": map[string]any{"sample": serverURL(r) + "/image.png?sig=SIGNATURE"},
+			})
+		default: // the download: drop the connection
+			panic(http.ErrAbortHandler)
+		}
+	}))
+	defer server.Close()
+
+	client := NewBFLClient(BFLConfig{
+		BaseURL:      server.URL + "/v1",
+		APIKey:       "test-key",
+		Model:        "flux-2-klein-4b",
+		PollInterval: time.Millisecond,
+		HTTPClient:   server.Client(),
+	})
+	_, err := client.Generate(context.Background(), GenerateRequest{Prompt: "x"})
+	if err == nil || !strings.Contains(err.Error(), "/image.png") {
+		t.Fatalf("Generate() error = %v, want a failed download", err)
+	}
+	if strings.Contains(err.Error(), "SIGNATURE") {
+		t.Fatalf("the error carries the URL's signature: %v", err)
+	}
+}
+
 func TestBFLClientGenerateReturnsFailedStatus(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

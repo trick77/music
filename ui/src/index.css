@@ -220,6 +220,14 @@ html {
   border-radius: 14px;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
 }
+/* The covers are real images inside the draggable track. Left alone, pressing
+   one and moving starts the browser's own image drag, which cancels the pointer
+   and snaps the slide back; with no pointer events the press lands on the track. */
+.hero-stack img {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
 .hero-sleeve:nth-child(2) {
   left: calc(var(--sleeve) * 0.35);
   width: calc(var(--sleeve) * 0.84);
@@ -670,13 +678,17 @@ html {
     padding-bottom: 0;
   }
 }
-/* Beside the rail the dock is an island: it floats 16px off the floor, stops
+/* On a wide window the dock is an island: it floats 16px off the floor, stops
    24px short of the rail and of the right edge, and is centred in what is left
    once it reaches its 1072px cap (left/right + max-width + auto margins is what
    centres a fixed box). It sits on the elevated surface, since it now hovers
    over the page like a menu does rather than closing it off like a footer. The
-   scrubber is inset so its track ends before the rounded corners start. */
-@media (min-width: 721px) {
+   scrubber is inset so its track ends before the rounded corners start.
+   It starts at 1000px, not at the 720px rail breakpoint: the insets cost 112px,
+   and the control row needs ~570px before the title gets any, so on an iPad in
+   portrait the island would leave the now-playing title about 30px. Between the
+   two the dock stays the full-width bar. */
+@media (min-width: 1000px) {
   .player-dock {
     left: calc(64px + 24px);
     right: 24px;
@@ -696,14 +708,16 @@ html {
   }
 }
 
-/* On phones, instead of a hard border, the scrolling page fades into the dock
-   through a soft gradient just above it. The desktop island has its own edge and
-   shadow, so it gets none. */
-@media (max-width: 720px) {
+/* While the dock is a full-width bar, the scrolling page fades into it through
+   a soft gradient just above it instead of a hard border. The fade starts past
+   the fixed 64px rail so it never dims the rail's lowest icons; on phones the
+   rail becomes a bottom tab bar, so it runs full-width. The island has its own
+   edge and shadow, so it gets none. */
+@media (max-width: 999px) {
   .player-dock::before {
     content: "";
     position: absolute;
-    left: 0;
+    left: 64px;
     right: 0;
     top: -24px;
     height: 24px;
@@ -713,6 +727,11 @@ html {
       transparent,
       color-mix(in srgb, var(--color-panel) 92%, transparent)
     );
+  }
+}
+@media (max-width: 720px) {
+  .player-dock::before {
+    left: 0;
   }
 }
 

@@ -135,9 +135,10 @@ one intentional literal.
   slides jump instantly and auto-advance is off. Collapses to a single static panel with one or
   zero songs (no dots, no auto-advance).
 - **Player**: docked bar (now-playing 15/13, transport icon buttons, circular accent play, seek).
-  Above 720px it is a **floating island** on the elevated surface: 16px off the floor, 24px clear
-  of the rail and the right edge, capped at 1072px and centred, 18px radius. On phones it stays a
-  full-width bar standing on the tab bar. Expanded player = big cover + serif white title over the
+  From 1000px it is a **floating island** on the elevated surface: 16px off the floor, 24px clear
+  of the rail and the right edge, capped at 1072px and centred, 18px radius. Below that it stays a
+  full-width bar (standing on the tab bar on phones): the island's insets would leave the
+  now-playing title no room on a tablet in portrait. Expanded player = big cover + serif white title over the
   cover blurred down to its colours.
 - **Karaoke**: lines are **centred**, one at a time — the active line large, its neighbours
   scaled down, dimmed and blurred, the rest masked out. Lines step back by `transform: scale`,

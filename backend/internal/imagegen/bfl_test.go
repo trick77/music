@@ -268,6 +268,17 @@ func TestBFLClientGenerateDownloadErrorHidesSignature(t *testing.T) {
 	}
 }
 
+// A URL that does not parse fails before the request, and that error quotes it as well.
+func TestBFLClientDownloadUnparsableURLHidesSignature(t *testing.T) {
+	_, _, err := NewBFLClient(BFLConfig{}).download(t.Context(), "https://img.example/%zz.png?sig=SIGNATURE")
+	if err == nil || !strings.Contains(err.Error(), "img.example") {
+		t.Fatalf("download() error = %v, want one naming the URL", err)
+	}
+	if strings.Contains(err.Error(), "SIGNATURE") {
+		t.Fatalf("the error carries the URL's signature: %v", err)
+	}
+}
+
 func TestBFLClientGenerateReturnsFailedStatus(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {

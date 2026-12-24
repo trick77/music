@@ -256,18 +256,23 @@ func (c *BFLClient) fetchStatus(ctx context.Context, pollingURL string) (bflStat
 	return out, nil
 }
 
+// scrubURLError cuts the query from the URL a *url.Error quotes: the image URL is signed, its query opens the image
+// to whoever reads the log. On the raw text, because a URL that does not parse is quoted too.
+func scrubURLError(err error) error {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		urlErr.URL, _, _ = strings.Cut(urlErr.URL, "?")
+	}
+	return err
+}
+
 func (c *BFLClient) download(ctx context.Context, imageURL string) ([]byte, string, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, "", scrubURLError(err)
 	}
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		// The image URL is signed: its query opens the image to whoever reads the log.
-		if urlErr, ok := errors.AsType[*url.Error](err); ok {
-			urlErr.URL, _, _ = strings.Cut(urlErr.URL, "?")
-		}
-		return nil, "", err
+		return nil, "", scrubURLError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

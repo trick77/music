@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fanartUrl } from "./fanart";
-import { coverUrl } from "./cover";
+import { SongCover } from "./SongCover";
 import { Glyph } from "./Glyph";
 import { Icon } from "./Icon";
 import { navigate } from "./router";
@@ -21,14 +21,26 @@ const DUR_MS = 950;
 const AUTO_MS = 30000;
 const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 
-// Hero is the full-bleed featured panel at the top of Home. It cycles the top
-// three most-played songs as an infinite carousel that always advances forward
-// (after #3 it slides on to #1 rather than snapping back), with plain pill dots
-// centred at the bottom. It auto-advances every 30s (paused on hover/focus/drag)
-// and can be swiped/dragged or driven with ← →. With one or zero songs it
-// collapses to a single static panel identical to the original hero. The #1
-// slide's background is the starred is_hero fanart (presented as ordinary art —
-// never any AI/prompt reference); the others use each song's own cover.
+const secondaryAction: React.CSSProperties = {
+  background: "var(--color-active)",
+  color: "var(--color-ink)",
+  border: "1px solid var(--color-border)",
+  borderRadius: "var(--radius-ui)",
+  height: 40,
+  padding: "0 1.1rem",
+  fontSize: "var(--text-ui)",
+  fontWeight: 500,
+};
+
+// Hero is the featured panel at the top of Home. It cycles the top three
+// most-played songs as an infinite carousel that always advances forward (after
+// #3 it slides on to #1 rather than snapping back), with plain pill dots under
+// the action row. Each slide sets the song's title beside a stack of covers: its
+// own in front, the next songs in the rotation behind. It auto-advances every
+// 30s (paused on hover/focus/drag) and can be swiped/dragged or driven with ← →.
+// With one or zero songs it collapses to a single static panel. The #1 slide is
+// backed by the starred is_hero fanart, dimmed (presented as ordinary art —
+// never any AI/prompt reference); the others sit on the plain panel.
 export function Hero({
   hero,
   items,
@@ -208,6 +220,7 @@ export function Hero({
 
   return (
     <header
+      className="hero"
       // The panel is focusable only so ← → work; suppress the browser's default
       // focus ring (it reads as a stray frame around the whole hero).
       style={{
@@ -215,6 +228,8 @@ export function Hero({
         borderRadius: 20,
         overflow: "hidden",
         outline: "none",
+        background: "var(--color-panel)",
+        border: "1px solid var(--color-border)",
       }}
       tabIndex={multi ? 0 : undefined}
       onKeyDown={(e) => {
@@ -304,17 +319,20 @@ export function Hero({
             const song = item?.song ?? null;
             const genres = item?.genres ?? [];
             const realIdx = multi ? realOf(i) : i;
-            const useHeroBg = realIdx === 0 && hero; // starred fanart backs the #1 slide (and its clone)
-            const heroBg = useHeroBg ? fanartUrl(hero!.fanartId, "hero") : "";
-            // With no fanart, fall back to the song's own cover — shown sharp and
-            // muted under a dark gradient (like the full-screen player), cropped to
-            // fill the wide banner rather than blurred to stretch it.
-            const coverBg =
-              !useHeroBg && song?.coverArtId
-                ? coverUrl(song.coverArtId, "hero")
-                : "";
-            const accent =
-              (realIdx === 0 && hero?.accentColor) || "var(--color-accent)";
+            // The starred fanart backs the #1 slide (and its clone), dimmed far
+            // enough that the copy and the cover stack stay the subject.
+            const heroBg =
+              realIdx === 0 && hero ? fanartUrl(hero.fanartId, "hero") : "";
+            // The slide's own cover leads the stack; the songs that follow it in
+            // the rotation sit behind, so the stack previews where → goes.
+            const stack = song
+              ? [
+                  song,
+                  ...[1, 2]
+                    .filter((d) => d < n)
+                    .map((d) => items[(realIdx + d) % n].song),
+                ]
+              : [];
             const title = song?.title ?? hero?.title ?? "Your library";
             const subtitle = song
               ? song.artistName
@@ -327,42 +345,25 @@ export function Hero({
                 : "Featured";
 
             return (
-              <div
-                key={`slide-${i}`}
-                className="hero-slide"
-                style={{
-                  background: `radial-gradient(120% 120% at 30% 20%, ${accent} 0%, var(--color-panel) 70%)`,
-                }}
-              >
-                {heroBg ? (
+              <div key={`slide-${i}`} className="hero-slide">
+                {heroBg && (
                   <div
                     style={{
                       position: "absolute",
                       inset: 0,
-                      background: `url(${heroBg}) center/cover no-repeat`,
+                      background: `linear-gradient(180deg, rgba(20,20,18,0.6), rgba(20,20,18,0.96)), url(${heroBg}) center/cover no-repeat`,
                     }}
                   />
-                ) : coverBg ? (
-                  <div
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      background: `linear-gradient(180deg, rgba(20,20,18,0.6), rgba(20,20,18,0.96)), url(${coverBg}) center/cover no-repeat`,
-                    }}
-                  />
-                ) : null}
-                <div className="scrim" />
+                )}
                 {/* .hero-copy reserves bottom room for the stationary action row +
                     pills that sit below this sliding text (more on phones, where
                     the action row wraps to two lines). */}
                 <div className="hero-copy">
                   <div
                     style={{
-                      fontSize: "var(--text-micro)",
-                      letterSpacing: "0.14em",
-                      textTransform: "uppercase",
-                      color: "rgba(255,255,255,0.8)",
-                      marginBottom: "0.5rem",
+                      fontSize: "var(--text-label)",
+                      color: "var(--color-muted)",
+                      marginBottom: "0.6rem",
                     }}
                   >
                     {eyebrow}
@@ -393,28 +394,37 @@ export function Hero({
                       </Fragment>
                     ))}
                   </div>
-                  <h1
-                    style={{
-                      margin: 0,
-                      fontFamily: "var(--font-serif)",
-                      fontSize: "clamp(2rem, 5vw, 3.4rem)",
-                      lineHeight: 1.05,
-                      color: "#fff",
-                      textShadow: "0 2px 24px rgba(0,0,0,0.55)",
-                    }}
-                  >
-                    {title}
-                  </h1>
+                  <h1 className="hero-title">{title}</h1>
                   <p
                     style={{
-                      color: "rgba(255,255,255,0.86)",
-                      margin: "0.5rem 0 0",
-                      fontSize: "var(--text-body)",
+                      color: "var(--color-muted)",
+                      margin: "0.75rem 0 0",
+                      fontSize: "var(--text-title)",
                     }}
                   >
                     {subtitle}
                   </p>
                 </div>
+                {stack.length > 0 && (
+                  <div
+                    className="hero-stack"
+                    data-depth={stack.length}
+                    aria-hidden="true"
+                  >
+                    {stack.map((s, k) => (
+                      <div key={s.id} className="hero-sleeve">
+                        <SongCover
+                          song={s}
+                          size="100%"
+                          radius={14}
+                          imgSize={k === 0 ? "hero" : "card"}
+                          fallbackFontSize="3rem"
+                          barsScale={2}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -439,8 +449,9 @@ export function Hero({
               background: "var(--color-accent-fill)",
               color: "var(--color-ink)",
               border: "none",
-              borderRadius: 999,
-              padding: "0.65rem 1.4rem",
+              borderRadius: "var(--radius-ui)",
+              height: 40,
+              padding: "0 1.1rem",
               fontSize: "var(--text-ui)",
               cursor: "pointer",
               fontWeight: 600,
@@ -467,12 +478,7 @@ export function Hero({
               display: "inline-flex",
               alignItems: "center",
               gap: "0.5rem",
-              background: "rgba(0,0,0,0.35)",
-              color: "#fff",
-              border: "1px solid rgba(255,255,255,0.35)",
-              borderRadius: 999,
-              padding: "0.65rem 1.2rem",
-              fontSize: "var(--text-ui)",
+              ...secondaryAction,
               textDecoration: "none",
             }}
           >
@@ -487,12 +493,7 @@ export function Hero({
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "0.5rem",
-                background: "rgba(0,0,0,0.35)",
-                color: "#fff",
-                border: "1px solid rgba(255,255,255,0.35)",
-                borderRadius: 999,
-                padding: "0.65rem 1.2rem",
-                fontSize: "var(--text-ui)",
+                ...secondaryAction,
                 cursor: "pointer",
               }}
             >

@@ -178,13 +178,9 @@ export function PlayerBar({
         className="player-dock"
         style={{
           position: "fixed",
-          left: 0,
-          right: 0,
-          // `bottom` and the safe-area padding live in .player-dock (index.css):
-          // on phones the dock stands on the tab bar rather than on the floor,
-          // and an inline bottom would win over that media query.
-          background: "color-mix(in srgb, var(--color-panel) 92%, transparent)",
-          backdropFilter: "blur(14px)",
+          // Its box and surface live in .player-dock (index.css): a full-width
+          // bar standing on the tab bar on phones, a floating island beside the
+          // rail on desktop. Inline values would win over those media queries.
           zIndex: 60,
         }}
       >
@@ -196,7 +192,7 @@ export function PlayerBar({
             this row, and it's paint order — later sibling on top — that lets Play
             keep its own top edge. Reordering these two would hand those pixels to
             the scrubber, and tapping the top of Play would seek instead. */}
-        <div style={{ paddingTop: "0.7rem" }}>
+        <div className="player-dock-seek">
           <Scrubber
             positionMs={p.positionMs}
             durationMs={p.durationMs}
@@ -361,8 +357,10 @@ export function PlayerBar({
           }}
         >
           {/* Cover backdrop on its own layer so the blur never touches the text above it.
-              Covers with big lettering would otherwise stay legible behind the title and lyrics.
-              scale() pushes the blur's transparent fringe outside the overlay's clip. */}
+              Blurred until only the cover's colours are left: the player takes the
+              song's mood without any of its lettering staying legible behind the
+              title and lyrics. scale() pushes the blur's transparent fringe outside
+              the overlay's clip, and has to grow with the blur radius. */}
           {song.coverArtId && (
             <div
               aria-hidden="true"
@@ -372,9 +370,9 @@ export function PlayerBar({
                 // Negative z-index keeps it under the in-flow karaoke body, which is
                 // unpositioned and would otherwise paint below this absolute layer.
                 zIndex: -1,
-                background: `linear-gradient(180deg, rgba(20,20,18,0.6), rgba(20,20,18,0.96)), url(${coverUrl(song.coverArtId, "hero")}) center/cover`,
-                filter: "blur(14px)",
-                transform: "scale(1.12)",
+                background: `linear-gradient(180deg, rgba(20,20,18,0.45), rgba(20,20,18,0.72)), url(${coverUrl(song.coverArtId, "hero")}) center/cover`,
+                filter: "blur(60px) saturate(1.4)",
+                transform: "scale(1.35)",
               }}
             />
           )}

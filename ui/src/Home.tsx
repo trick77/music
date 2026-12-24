@@ -10,6 +10,7 @@ import { HScrollRail } from "./HScrollRail";
 import { Button, t, UnpublishedBadge } from "./ui";
 import { usePlayer } from "./player";
 import { SongCover } from "./SongCover";
+import { formatDuration } from "./format";
 
 type Props = {
   authenticated: boolean;
@@ -164,7 +165,7 @@ export function Home({
   }));
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "2.5rem" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "3rem" }}>
       <Hero
         hero={feed.hero}
         items={heroItems}
@@ -198,7 +199,9 @@ export function Home({
                 <span
                   className="rank-num top-rank"
                   style={{
-                    fontSize: "var(--text-body)",
+                    fontFamily: "var(--font-serif)",
+                    fontSize: "var(--text-display)",
+                    lineHeight: 1,
                     color:
                       i < 3
                         ? "var(--color-accent-strong)"
@@ -218,7 +221,7 @@ export function Home({
                     cursor: "pointer",
                   }}
                 >
-                  <SongCover song={s} size={48} radius={8} imgSize="thumb" />
+                  <SongCover song={s} size={52} radius={8} imgSize="thumb" />
                 </button>
                 <div style={{ minWidth: 0 }}>
                   <button
@@ -283,6 +286,11 @@ export function Home({
                     {renderGenreChips(s)}
                   </div>
                 </div>
+                {/* Length, not plays: the chart never puts a count on a song.
+                    0 is the server's "unknown", so it renders nothing. */}
+                <span className="rank-num top-dur" style={t.label}>
+                  {s.durationMs > 0 ? formatDuration(s.durationMs) : ""}
+                </span>
                 <span
                   style={{
                     display: "flex",
@@ -315,7 +323,7 @@ export function Home({
               </a>
             )}
           </div>
-          <HScrollRail innerStyle={{ gap: "1rem" }} coverSize={150}>
+          <HScrollRail innerStyle={{ gap: "1.25rem" }} coverSize={168}>
             {feed.recentlyAdded.map((s, i) => (
               <button
                 key={s.id}
@@ -326,14 +334,14 @@ export function Home({
                   border: "none",
                   padding: 0,
                   cursor: "pointer",
-                  width: 150,
+                  width: 168,
                   flexShrink: 0,
                   textAlign: "left",
                 }}
               >
                 <SongCover
                   song={s}
-                  size={150}
+                  size={168}
                   radius={12}
                   imgSize="card"
                   fallbackFontSize="2.2rem"

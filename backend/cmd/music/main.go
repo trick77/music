@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -80,10 +81,12 @@ func run(ctx context.Context) error {
 	}
 
 	srv := newServer(cfg.ListenAddr, httpapi.NewWithAuth(cfg, st, web.Embedded(), authr))
-	slog.Info("started", "addr", cfg.ListenAddr, "auth", string(cfg.AuthMode))
 	// A listen failure (port in use) comes back at once, so the process exits
 	// non-zero and crash-loops instead of lingering with no listener.
-	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
+	err = httpx.ServeReady(ctx, srv, shutdownTimeout, func(net.Addr) {
+		slog.Info("started", "addr", cfg.ListenAddr, "auth", string(cfg.AuthMode))
+	})
+	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
 	slog.Info("stopped")

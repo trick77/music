@@ -117,26 +117,39 @@ one intentional literal.
   `rgba(0,0,0,.5)` 999px 11px + accent-text dot. Chips = active 999px 13px with ✕. Dashed tile =
   "add" affordance. Tinted CTA = accent-text on `color-mix(accent-text 12%)`.
 - **Sliders**: native range, accent-fill track/thumb (seek only; there is no volume slider).
-- **Home hero**: full-bleed panel that cycles the **top three most-played songs** as an
+- **Home hero**: a panel that cycles the **top three most-played songs** as an
   **infinite, forward-only carousel** — after #3 it slides on to #1, never snapping backward.
-  Each slide is **song-centric** — serif song title, `#N most played · genre` eyebrow (genre
-  links trail it). The **Play/Download/Share action row is stationary** (pinned bottom-left,
-  acting on the current slide) while only the artwork + eyebrow/title/artist slide. The panel is
-  focusable for ← → but its default focus ring is suppressed (it framed the whole hero). The #1 slide is backed by the starred `is_hero` fanart;
-  #2/#3 by each song's own cover under a dark gradient. **Plain pill dots centred at the bottom**
-  (active dot = accent-text, same size — no elongation). The slide is a controlled **~650ms**
+  Each slide is **song-centric** and split in two: on the left a sentence-case
+  `#N most played · genre` eyebrow (genre links trail it), a large serif song title (fluid,
+  `clamp(2.4rem, 5.4vw, 4.6rem)`) and the artist; on the right a **cover stack** — the slide's own
+  cover in front, the next songs of the rotation smaller and darkened behind it, so the stack
+  previews where the carousel goes. Below 720px the stack moves above the copy. The
+  **Play/Download/Share action row is stationary** (pinned bottom-left, acting on the current
+  slide, ordinary 40px buttons) while only the covers + eyebrow/title/artist slide. The panel is
+  focusable for ← → but its default focus ring is suppressed (it framed the whole hero). The #1
+  slide is backed by the starred `is_hero` fanart, **dimmed under a dark gradient** so the copy and
+  the covers stay the subject; #2/#3 sit on the plain panel. **Plain pill dots under the action
+  row, left-aligned** (active dot = accent-text, same size — no elongation). The slide is a controlled **~650ms**
   transform; it **auto-advances every ~30s**, paused on hover/focus/drag and restarted after any
   manual move so each slide keeps its full dwell. Swipe/drag or ← →. Under `prefers-reduced-motion`
   slides jump instantly and auto-advance is off. Collapses to a single static panel with one or
   zero songs (no dots, no auto-advance).
 - **Player**: docked bar (now-playing 15/13, transport icon buttons, circular accent play, seek).
-  Expanded player = big cover + serif white title on a gradient.
+  Above 720px it is a **floating island** on the elevated surface: 16px off the floor, 24px clear
+  of the rail and the right edge, capped at 1072px and centred, 18px radius. On phones it stays a
+  full-width bar standing on the tab bar. Expanded player = big cover + serif white title over the
+  cover blurred down to its colours.
+- **Karaoke**: lines are **centred**, one at a time — the active line large, its neighbours
+  scaled down, dimmed and blurred, the rest masked out. Lines step back by `transform: scale`,
+  never by font-size (a size change reflows every line while the sweep measures them).
 - **Nav**: desktop rail (44px icon buttons, subtle grey active) + mobile tab bar (icon over
   11px label, accent-fill active).
 - **Queue drawer / detail glass panel / account slot / top-result card** — see the mockup.
 - **Feedback**: toast (999px pill + progress bar), loading (spinner + muted text), empty-state
   (serif title + CTA), inline error (accent-text).
-- **Rank numbers**: tabular figures, plain `1/2/3` (no `01/02/03` padding), accent-text top 3.
+- **Rank numbers**: serif at `--text-display`, tabular figures, plain `1/2/3` (no `01/02/03`
+  padding), accent-text top 3. A chart row may state the song's **length** (hidden on phones, blank
+  when unknown) — a length is not a count.
 - **Never show a play count outside the tag editor's Info tab.** The top-ten chart shows **rank
   only** — a rank says what the chart is for without putting a number on the song. This is a
   product rule, not a layout accident: the count was once shown on desktop and hidden below 720px,

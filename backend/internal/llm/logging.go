@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/trick77/ship/kit/logging"
 )
 
 // tokenUsage carries the OpenAI-compatible usage block returned with a
@@ -25,7 +27,7 @@ func (u tokenUsage) present() bool {
 func logInferenceCompleted(ctx context.Context, model string, duration time.Duration, finishReason string, usage tokenUsage) {
 	attrs := []slog.Attr{
 		slog.String("model", model),
-		slog.Int64("duration_ms", duration.Milliseconds()),
+		slog.Duration("took", duration),
 	}
 	if finishReason != "" {
 		attrs = append(attrs, slog.String("finish_reason", finishReason))
@@ -43,8 +45,8 @@ func logInferenceCompleted(ctx context.Context, model string, duration time.Dura
 func logInferenceFailed(ctx context.Context, model string, duration time.Duration, err error) {
 	attrs := []slog.Attr{
 		slog.String("model", model),
-		slog.Int64("duration_ms", duration.Milliseconds()),
-		slog.String("err", err.Error()),
+		slog.Duration("took", duration),
+		logging.Err(err),
 	}
 	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, err) {
 		attrs = append(attrs, slog.String("cancel_cause", cause.Error()))

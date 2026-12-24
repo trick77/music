@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/trick77/ship/kit/logging"
 )
 
 const (
@@ -76,23 +78,23 @@ func (c *BFLClient) Generate(ctx context.Context, input GenerateRequest) (Genera
 	model := c.effectiveModel(req.Model)
 	submitted, err := c.submit(ctx, req, model)
 	if err != nil {
-		slog.Error("bfl generation failed", "model", model, "duration_ms", time.Since(start).Milliseconds(), "err", err)
+		slog.Error("bfl generation failed", "model", model, "took", time.Since(start), logging.Err(err))
 		return GenerateResult{}, err
 	}
 	status, err := c.poll(ctx, submitted.PollingURL)
 	if err != nil {
-		slog.Error("bfl generation failed", "model", model, "request_id", submitted.ID, "duration_ms", time.Since(start).Milliseconds(), "err", err)
+		slog.Error("bfl generation failed", "model", model, "bfl_request_id", submitted.ID, "took", time.Since(start), logging.Err(err))
 		return GenerateResult{}, err
 	}
 	imageURL := strings.TrimSpace(status.Result.Sample)
 	if imageURL == "" {
 		err := fmt.Errorf("BFL result did not include an image URL")
-		slog.Error("bfl generation failed", "model", model, "request_id", submitted.ID, "duration_ms", time.Since(start).Milliseconds(), "err", err)
+		slog.Error("bfl generation failed", "model", model, "bfl_request_id", submitted.ID, "took", time.Since(start), logging.Err(err))
 		return GenerateResult{}, err
 	}
 	body, contentType, err := c.download(ctx, imageURL)
 	if err != nil {
-		slog.Error("bfl generation failed", "model", model, "request_id", submitted.ID, "duration_ms", time.Since(start).Milliseconds(), "err", err)
+		slog.Error("bfl generation failed", "model", model, "bfl_request_id", submitted.ID, "took", time.Since(start), logging.Err(err))
 		return GenerateResult{}, err
 	}
 	mimeType := MIMEType(req.OutputFormat)
@@ -101,8 +103,8 @@ func (c *BFLClient) Generate(ctx context.Context, input GenerateRequest) (Genera
 	}
 	attrs := []any{
 		"model", model,
-		"request_id", submitted.ID,
-		"duration_ms", time.Since(start).Milliseconds(),
+		"bfl_request_id", submitted.ID,
+		"took", time.Since(start),
 		"width", req.Width,
 		"height", req.Height,
 	}
@@ -261,6 +263,10 @@ func (c *BFLClient) download(ctx context.Context, imageURL string) ([]byte, stri
 	}
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
+		// The image URL is signed: its query opens the image to whoever reads the log.
+		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+			urlErr.URL, _, _ = strings.Cut(urlErr.URL, "?")
+		}
 		return nil, "", err
 	}
 	defer func() { _ = resp.Body.Close() }()

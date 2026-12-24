@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/llm"
 )
 
@@ -58,7 +60,7 @@ func runResearch(ctx context.Context, chat llm.Chat, tools toolProvider, system,
 			onProgress.emit(toolProgress(tc.Function.Name, args))
 			out, callErr := tools.Call(ctx, tc.Function.Name, args)
 			if callErr != nil {
-				slog.Warn("studio: tool call failed", "tool", tc.Function.Name, "err", callErr)
+				slog.Warn("tool call failed", "area", "studio", "tool", tc.Function.Name, logging.Err(callErr))
 				out = "tool error: " + callErr.Error()
 			}
 			messages = append(messages, llm.Message{Role: "tool", ToolCallID: tc.ID, Content: out})

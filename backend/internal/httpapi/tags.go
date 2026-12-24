@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/library"
 )
 
@@ -59,7 +61,7 @@ func (h *songHandlers) patch(w http.ResponseWriter, r *http.Request) {
 	// "file had no lyrics, added later"). Unchanged or cleared lyrics never trigger.
 	if newLyrics := strings.TrimSpace(req.Lyrics); newLyrics != "" && req.Lyrics != song.Lyrics {
 		if _, err := h.enqueueAlignment(r.Context(), song.ID, song.FilePath, req.Lyrics); err != nil {
-			slog.Warn("karaoke: save alignment enqueue failed", "song", song.ID, "err", err)
+			slog.Warn("save alignment enqueue failed", "area", "karaoke", "song_id", song.ID, logging.Err(err))
 		}
 	}
 	writeJSON(w, updated)

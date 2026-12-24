@@ -7,7 +7,7 @@ require (
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/ncruces/go-sqlite3 v0.39.0
-	github.com/trick77/ship/kit v0.26.0
+	github.com/trick77/ship/kit v0.26.2
 	github.com/trick77/ship/kit/auth v0.4.7
 	github.com/trick77/toolkit v0.19.0
 	golang.org/x/image v0.49.0

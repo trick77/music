@@ -2,9 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +46,6 @@ func TestServerSetsHeaderTimeoutOnly(t *testing.T) {
 func TestSetupLogging(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	rfc3339 := regexp.MustCompile(`(?m)^time=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+(Z|[+-]\d\d:\d\d) level=`)
 	for _, tc := range []struct {
 		level       string
 		debug, info bool
@@ -74,8 +73,18 @@ func TestSetupLogging(t *testing.T) {
 		if got := strings.Contains(out, "BACKEND_LOG_LEVEL"); got != tc.complains {
 			t.Errorf("level %q: complained = %v: %s", tc.level, got, out)
 		}
-		if n := strings.Count(out, "\n"); len(rfc3339.FindAllString(out, -1)) != n || n == 0 {
-			t.Errorf("level %q: a line without an RFC3339 timestamp:\n%s", tc.level, out)
+		// Every line is one ECS object, the complaint about the level included.
+		for line := range strings.Lines(out) {
+			var ecs struct {
+				Timestamp time.Time `json:"@timestamp"`
+				Level     string    `json:"log.level"`
+				Service   string    `json:"service.name"`
+			}
+			if err := json.Unmarshal([]byte(line), &ecs); err != nil {
+				t.Errorf("level %q: %v: %s", tc.level, err, line)
+			} else if ecs.Timestamp.IsZero() || ecs.Level == "" || ecs.Service != "music" {
+				t.Errorf("level %q: an ECS field is missing: %s", tc.level, line)
+			}
 		}
 	}
 }

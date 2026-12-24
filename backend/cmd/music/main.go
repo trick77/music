@@ -13,7 +13,6 @@ import (
 
 	"github.com/trick77/ship/kit/httpx"
 	"github.com/trick77/ship/kit/logging"
-	"github.com/trick77/ship/kit/version"
 
 	"github.com/trick77/music/internal/auth"
 	"github.com/trick77/music/internal/config"
@@ -42,7 +41,7 @@ func main() {
 // always has, but says so: kit would refuse it, and a typo in a logging knob is
 // no reason to keep the music off.
 func setupLogging(level string, w io.Writer) {
-	opts := logging.Options{Level: level, LevelVar: "BACKEND_LOG_LEVEL", Writer: w}
+	opts := logging.Options{Level: level, LevelVar: "BACKEND_LOG_LEVEL", Format: logging.ECS, Service: "music", Writer: w}
 	if _, err := logging.Setup(opts); err != nil {
 		opts.Level = ""
 		_, _ = logging.Setup(opts) // the empty level is info, never an error
@@ -81,7 +80,7 @@ func run(ctx context.Context) error {
 	}
 
 	srv := newServer(cfg.ListenAddr, httpapi.NewWithAuth(cfg, st, web.Embedded(), authr))
-	slog.Info("music listening", "addr", cfg.ListenAddr, "auth", string(cfg.AuthMode), "version", version.String())
+	slog.Info("started", "addr", cfg.ListenAddr, "auth", string(cfg.AuthMode))
 	// A listen failure (port in use) comes back at once, so the process exits
 	// non-zero and crash-loops instead of lingering with no listener.
 	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {

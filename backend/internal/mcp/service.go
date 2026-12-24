@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/llm"
 )
 
@@ -78,7 +80,7 @@ func (s *Service) Tools(ctx context.Context) ([]llm.Tool, error) {
 		if err != nil {
 			// A server that fails discovery is skipped (a down fetch server must
 			// not sink search). But if EVERY server fails, that is surfaced below.
-			slog.Warn("studio mcp: tool discovery failed", "server", name, "err", err)
+			slog.Warn("tool discovery failed", "area", "mcp", "server", name, logging.Err(err))
 			failures++
 			continue
 		}
@@ -120,9 +122,9 @@ func (s *Service) Call(ctx context.Context, name string, args map[string]any) (s
 	start := time.Now()
 	out, err := r.client.callTool(callCtx, r.originalName, args)
 	if err != nil {
-		slog.Warn("studio mcp: tool call failed", "server", r.serverName, "tool", name, "duration_ms", time.Since(start).Milliseconds(), "err", err)
+		slog.Warn("tool call failed", "area", "mcp", "server", r.serverName, "tool", name, "took", time.Since(start), logging.Err(err))
 		return "", err
 	}
-	slog.Debug("studio mcp: tool call completed", "server", r.serverName, "tool", name, "duration_ms", time.Since(start).Milliseconds())
+	slog.Debug("tool call completed", "area", "mcp", "server", r.serverName, "tool", name, "took", time.Since(start))
 	return out, nil
 }

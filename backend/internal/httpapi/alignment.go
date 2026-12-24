@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/trick77/ship/kit/logging"
 
 	"github.com/trick77/music/internal/align"
 )
@@ -115,7 +118,7 @@ func (h *songHandlers) runAlignment(songID, relPath, lyrics string) {
 		}
 	}()
 	started := time.Now()
-	slog.Info("alignment started", "song", songID, "queued", len(h.alignQueue))
+	slog.Info("alignment started", "song_id", songID, "queued", len(h.alignQueue))
 	f, err := h.media.Open(relPath)
 	if err != nil {
 		h.failAlignment(songID, "open audio: "+err.Error())
@@ -127,7 +130,7 @@ func (h *songHandlers) runAlignment(songID, relPath, lyrics string) {
 	defer cancel()
 	res, err := h.aligner.Align(genCtx, f, filepath.Base(relPath), lyrics)
 	if err != nil {
-		slog.Error("alignment failed", "song", songID, "elapsed", time.Since(started).Round(time.Millisecond), "err", err)
+		slog.Error("alignment failed", "song_id", songID, "took", time.Since(started), logging.Err(err))
 		h.failAlignment(songID, err.Error())
 		return
 	}
@@ -140,19 +143,19 @@ func (h *songHandlers) runAlignment(songID, relPath, lyrics string) {
 	persistCtx, pcancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer pcancel()
 	if err := h.repo.MarkAlignmentReady(persistCtx, songID, res.Engine, string(data)); err != nil {
-		slog.Error("alignment: record failed", "song", songID, "err", err)
+		slog.Error("alignment record failed", "song_id", songID, logging.Err(err))
 		return
 	}
 	st := summarizeAlignment(res)
 	slog.Info("alignment completed",
-		"song", songID,
+		"song_id", songID,
 		"engine", res.Engine,
 		"language", res.Language,
-		"elapsed", time.Since(started).Round(time.Millisecond),
+		"took", time.Since(started),
 		"lines", len(res.Lines),
 		"words", st.words,
-		"span", st.spanSeconds(),
-		"lowConfPct", st.lowConfPct(),
+		"span", time.Duration(st.spanSeconds()*float64(time.Second)),
+		"low_conf_pct", st.lowConfPct(),
 	)
 }
 
@@ -202,7 +205,7 @@ func summarizeAlignment(res *align.Result) alignStats {
 }
 
 func (h *songHandlers) failAlignment(songID, reason string) {
-	slog.Error("alignment failed", "song", songID, "reason", reason)
+	slog.Error("alignment failed", "song_id", songID, logging.Err(errors.New(reason)))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = h.repo.MarkAlignmentFailed(ctx, songID, reason)

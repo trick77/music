@@ -14,6 +14,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/mockoidc"
 )
 
@@ -38,7 +40,7 @@ func main() {
 	// G114: a mock OIDC provider for local dev and tests. It is never built
 	// into the release image, so the timeouts the real server sets do not apply.
 	if err := http.ListenAndServe(addr, srv.Handler()); err != nil { //nolint:gosec // G114
-		slog.Error("mockoidc failed", "err", err)
+		slog.Error("mockoidc failed", logging.Err(err))
 		os.Exit(1)
 	}
 }

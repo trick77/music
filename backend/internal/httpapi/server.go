@@ -303,7 +303,7 @@ func build(cfg config.Config, st *store.Store, spa http.Handler, gen imagegen.Pr
 		http.ServeContent(w, r, "robots.txt", time.Time{}, strings.NewReader("User-agent: *\nAllow: /\n"))
 	})
 	root.Handle("/", spaHandler)
-	return logging(recovery(root))
+	return logRequests(recovery(root))
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

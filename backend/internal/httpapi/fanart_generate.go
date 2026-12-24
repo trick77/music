@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/imagegen"
 	"github.com/trick77/music/internal/imageutil"
 )
@@ -90,7 +92,7 @@ func (h *songHandlers) runGeneration(id, prompt, model string, seed int64) {
 	if h.onGenComplete != nil {
 		defer h.onGenComplete(id)
 	}
-	slog.Info("fanart generation started", "id", id)
+	slog.Info("fanart generation started", "fanart_id", id)
 	genCtx, cancel := context.WithTimeout(context.Background(), h.cfg.BFLPollTimeout+30*time.Second)
 	defer cancel()
 
@@ -103,7 +105,7 @@ func (h *songHandlers) runGeneration(id, prompt, model string, seed int64) {
 	persistCtx, pcancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer pcancel()
 	if err != nil {
-		slog.Error("fanart generation failed", "id", id, "err", err)
+		slog.Error("fanart generation failed", "fanart_id", id, logging.Err(err))
 		_ = h.repo.MarkFanartFailed(persistCtx, id, err.Error())
 		return
 	}
@@ -113,7 +115,7 @@ func (h *songHandlers) runGeneration(id, prompt, model string, seed int64) {
 	}
 	relPath := "fanart/" + id + "." + ext
 	if err := writeBytes(h.media, relPath, res.Bytes); err != nil {
-		slog.Error("fanart generation: store image failed", "id", id, "err", err)
+		slog.Error("store fanart image failed", "fanart_id", id, logging.Err(err))
 		_ = h.repo.MarkFanartFailed(persistCtx, id, "store generated image")
 		return
 	}
@@ -122,9 +124,9 @@ func (h *songHandlers) runGeneration(id, prompt, model string, seed int64) {
 		width, height = pw, ph
 	}
 	if err := h.repo.MarkFanartReady(persistCtx, id, relPath, width, height); err != nil {
-		slog.Error("fanart generation: record image failed", "id", id, "err", err)
+		slog.Error("record fanart image failed", "fanart_id", id, logging.Err(err))
 		_ = h.repo.MarkFanartFailed(persistCtx, id, "record generated image")
 		return
 	}
-	slog.Info("fanart generation completed", "id", id, "width", width, "height", height)
+	slog.Info("fanart generation completed", "fanart_id", id, "width", width, "height", height)
 }

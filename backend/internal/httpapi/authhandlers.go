@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/auth"
 	"github.com/trick77/music/internal/config"
 )
@@ -55,7 +57,7 @@ func (h *authHandlers) callback(w http.ResponseWriter, r *http.Request) {
 		// client or a proxied http.Client ever surfaces a URL-bearing error
 		// with credentials in its query string or userinfo, this keeps that
 		// out of the log.
-		slog.Warn("oidc: exchange failed", "err", redactErr(err))
+		slog.Warn("exchange failed", "area", "oidc", logging.Err(redactErr(err)))
 		httpError(w, http.StatusUnauthorized, "authentication failed")
 		return
 	}

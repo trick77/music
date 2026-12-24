@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trick77/ship/kit/logging"
+
 	"github.com/trick77/music/internal/align"
 	"github.com/trick77/music/internal/config"
 	"github.com/trick77/music/internal/imagegen"
@@ -234,9 +236,9 @@ func (h *songHandlers) upload(w http.ResponseWriter, r *http.Request) {
 	// user set manually or an earlier track established — first-with-art wins.
 	if len(tags.CoverBytes) > 0 && song.CoverArtID == "" {
 		if coverID, cerr := storeCoverBytes(r.Context(), h.media, h.repo, tags.CoverBytes); cerr != nil {
-			slog.Warn("cover: embedded art import failed", "song", song.ID, "err", cerr)
+			slog.Warn("embedded art import failed", "area", "cover", "song_id", song.ID, logging.Err(cerr))
 		} else if err := h.repo.SetSongCover(r.Context(), song.ID, coverID); err != nil {
-			slog.Warn("cover: embedded art assign failed", "song", song.ID, "err", err)
+			slog.Warn("embedded art assign failed", "area", "cover", "song_id", song.ID, logging.Err(err))
 		} else {
 			song.CoverArtID = coverID
 		}
@@ -246,7 +248,7 @@ func (h *songHandlers) upload(w http.ResponseWriter, r *http.Request) {
 	// lyrics are not aligned — alignment is meaningless without words.
 	if strings.TrimSpace(tags.Lyrics) != "" {
 		if _, err := h.enqueueAlignment(r.Context(), song.ID, song.FilePath, tags.Lyrics); err != nil {
-			slog.Warn("karaoke: import alignment enqueue failed", "song", song.ID, "err", err)
+			slog.Warn("import alignment enqueue failed", "area", "karaoke", "song_id", song.ID, logging.Err(err))
 		}
 	}
 	writeJSONStatus(w, http.StatusCreated, song)
@@ -331,7 +333,7 @@ func (h *songHandlers) serveFile(w http.ResponseWriter, r *http.Request, attach 
 		} else {
 			// Stamping can fail on a file id3v2 can't parse (upload validation is
 			// loose). Never fail the download for that — fall back to the raw bytes.
-			slog.Warn("download tag stamp failed; serving stored file as-is", "song", song.ID, "err", err)
+			slog.Warn("download tag stamp failed; serving stored file as-is", "song_id", song.ID, logging.Err(err))
 		}
 	}
 	// Fallback: serve the stored file unmodified (also covers a missing/unsafe path,
@@ -485,7 +487,7 @@ func httpError(w http.ResponseWriter, code int, msg string) {
 // generic message. The cause is server-side only (never leaked to the client);
 // msg doubles as the log event name and the client-facing error string.
 func serverError(w http.ResponseWriter, msg string, err error) {
-	slog.Error(msg, "err", err)
+	slog.Error(msg, logging.Err(err))
 	httpError(w, http.StatusInternalServerError, msg)
 }
 

@@ -3,9 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -40,6 +44,31 @@ func TestServerSetsHeaderTimeoutOnly(t *testing.T) {
 	}
 	if srv.WriteTimeout != 0 {
 		t.Errorf("WriteTimeout = %v, want 0: it would truncate the SSE stream", srv.WriteTimeout)
+	}
+}
+
+func TestRun_takenPortLogsNoStarted(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	dir := t.TempDir()
+	t.Setenv("BACKEND_LISTEN_ADDR", taken.Addr().String())
+	t.Setenv("BACKEND_AUTH_MODE", "dev")
+	t.Setenv("BACKEND_SESSION_SECRET", "test-secret")
+	t.Setenv("BACKEND_DB_PATH", filepath.Join(dir, "music.db"))
+	t.Setenv("BACKEND_MEDIA_DIR", filepath.Join(dir, "media"))
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	var buf bytes.Buffer
+	setupLogging("", &buf)
+
+	if err := run(t.Context()); !errors.Is(err, syscall.EADDRINUSE) {
+		t.Errorf("run = %v, want EADDRINUSE", err)
+	}
+	if strings.Contains(buf.String(), `"started"`) {
+		t.Errorf("logged started without a bound port: %s", buf.String())
 	}
 }
 

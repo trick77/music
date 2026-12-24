@@ -3,58 +3,33 @@
 Self-hosted, song-first music player: Go backend serving a JSON API + an embedded React SPA.
 
 ## Working conventions
-- English only in docs/code/comments. TDD: failing test first, then minimal impl.
-- One branch per change, descriptive name; never commit to `master`.
+- TDD: failing test first, then minimal impl.
 - Commit subjects + PR titles: Go style `area: what` (`store: …`, `httpapi: …`, `studio: …`, `align: …`, `auth: …`, `ui: …`, `compose: …`, `docs: …`), gated by ship; release notes list them by area.
 - Fresh clone: `make hooks` before the first push (no Makefile: `go run github.com/trick77/ship@master hooks`; check, conform and init install it too); without the pre-push hook a push skips the gate.
-- Gate: `make check` (`ship check`): conform, lint, tests, floors 75 (Go, UI), patch 75, sidecar tests. Raise tests,
-  never a floor. CI runs the same, on Dependabot's PRs only.
-- kit first (`github.com/trick77/ship/kit`): never hand-roll what kit or ship provide. Lint config is ship's.
+- Gate: `make check`, sidecar tests included (Python 3.11+). Raise tests, never a floor.
+- kit first (`github.com/trick77/ship/kit`): never hand-roll what kit or ship provide.
 - Release by hand, on the user's word: `gh workflow run Release -f bump=patch`. A merge to `master` releases nothing,
   except the align sidecar's image (`align-image.yaml`, when `sidecar/align/` changes).
-- Keep files focused — one responsibility each. `.yaml`, never `.yml`.
 - No AI branding or wordmark in any UI copy.
-- **Validate every runnable change with Playwright** (Playwright MCP browser tools) against the
-  running app — real navigation/clicks/assertions, not only unit tests.
-- **Every PR gets a generic code-review agent pass before merge**; address findings first. Never
-  self-merge unreviewed. PRs target this repo's `master`, never an upstream.
 
 ## Locked technical choices
-- Module `github.com/trick77/music`, Go 1.27, `CGO_ENABLED=0`.
-- Container runs as uid/gid 65532 (distroless nonroot, no shell), never 1000: the host's first real user.
-- Pure-Go SQLite `ncruces/go-sqlite3` (never `mattn/go-sqlite3`). One SQLite file.
-- HTTP: stdlib `net/http` (Go 1.22 method routing), no framework.
-- Caching: the route sets `Cache-Control`, never the serve helper. Content-addressed images
-  (cover/fanart/coverart) → `immutable`, `private` when auth-gated; JSON GETs get a
-  body-hash ETag from `withJSONETag`; stream + cover download + SPA shell → revalidate; errors → `no-store`.
-  A URL whose bytes can change never gets `immutable`.
-- Frontend: Vite + React 19 + TS + Tailwind v4, built into `backend/web/dist` and embedded by Go.
-- Design tokens = loom's `--*` CSS variables + self-hosted Anthropic fonts. Accent = clay #c6613f / #d97757.
-- **Karaoke alignment: follow `docs/ALIGN.md`** for how the sidecar/backend/frontend pipeline works
-  before touching alignment code.
-- **UI/UX: follow `docs/design-system.md`** (single source; visual ref `docs/mockups/design-system.html`).
-  Non-negotiables: lucide icons only (strokeWidth 1.9, no unicode/icon font); 40px form controls +
-  13px labels; six-step type scale; three accent roles — fill `#c25f34`, text `#d97757`, danger
-  `#c14638`; serif for content/dialog titles, sans for UI; ellipsis `…` = "opens more UI" (never
-  three dots, none on busy labels); every async op spins; LLM answers stream into a locked field
-  (reasoning omitted); modals/overlays use loom-style `rgba(0,0,0,.5)` + 2px backdrop-blur; the MP3
-  tag editor is a tabbed editor (Details/Cover/Lyrics), modal on desktop / full-screen on mobile.
+- Pure-Go SQLite `ncruces/go-sqlite3`, never `mattn/go-sqlite3`; one file, `CGO_ENABLED=0`. Stdlib `net/http`, no
+  framework.
+- Caching: the route sets `Cache-Control`, never the serve helper. A URL whose bytes can change never gets
+  `immutable`; auth-gated → `private`; errors → `no-store`.
+- Design tokens = loom's `--*` CSS variables + self-hosted Anthropic fonts.
+- UI change → `docs/design-system.md` first (single source). Alignment code → `docs/ALIGN.md` first.
+- LLM answers stream into a locked field, reasoning omitted.
 
-## Commands
-- `make check` — the whole gate. `make lint` — quick Go lint while editing.
-- `make test` / `make fe-test` / `make sidecar-test` — backend Go tests / frontend Vitest / align sidecar pytest (needs Python 3.11+).
-- `make fe-build` — build SPA into `backend/web/dist` (embedded by Go; only its `.gitkeep` is tracked).
-- `make build` — full single binary → `bin/music`. `make run` — local (needs `BACKEND_SESSION_SECRET`).
-- `make dev` + `make dev-ui` (two shells) — normal local loop, no container runtime. Never claim Docker/OrbStack is needed to run or test backend/UI.
-- `make docker-dev` — single-image stack on :8080 with dev autologin.
-- Docker only for: `make docker-dev`, prod `compose.yaml`, building the `music-align` sidecar. Karaoke stays off while `BACKEND_ALIGN_URL` is unset.
-- Never source `.env` for local runs — its paths are container paths and Go never reads it.
+## Local runs
+- `make dev` + `make dev-ui` in two shells, no container runtime. Never claim Docker/OrbStack is needed to run or test
+  backend or UI: only `make docker-dev`, prod compose and the `music-align` image need it.
+- Karaoke stays off while `BACKEND_ALIGN_URL` is unset.
+- Never source `.env` for local runs: its paths are container paths and Go never reads it.
 
 ## Database
-- Read `docs/schema.md` first: the schema, generated by `TestSchemaDoc`, which fails when it is stale. Never edit it by hand.
-- Add `backend/internal/store/migrations/NNNN_*.sql`; runner applies pending ones in order. Never edit an applied migration.
+- Read `docs/schema.md` first (generated by `TestSchemaDoc`). Never edit an applied migration.
 
 ## Security invariants
 - Every write endpoint is gated to the authenticated role; anonymous can only read/play/download/share.
-- Media/image file access is sandboxed under the configured roots — reject `..`, absolute paths, symlink escape.
-- Secrets via env only; never commit them.
+- Media/image file access is sandboxed under the configured roots: reject `..`, absolute paths, symlink escape.

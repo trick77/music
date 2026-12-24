@@ -218,15 +218,20 @@ function LineRow({ line }: { line: AlignedLine }) {
 // (var(--color-*) / var(--font-serif)).
 const KV_CSS = `
 .kv-stage { position:relative; z-index:2; height:100%; overflow:hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 20%, #000 66%, transparent 92%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 20%, #000 66%, transparent 92%); }
+  -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 60%, transparent 84%);
+  mask-image: linear-gradient(180deg, transparent 4%, #000 26%, #000 60%, transparent 84%); }
 .kv-inner { position:absolute; left:0; right:0; padding:0 max(24px, 8vw);
   transition: transform .55s cubic-bezier(.22,.61,.20,1); will-change: transform; }
-.kv-line { padding:14px 0; opacity:.28; filter: blur(3px); transform: scale(.96); transform-origin:left center;
+/* Centred, one line at a time: the active line is set large and the rest step
+   back by SCALE, not by font-size. A size change would reflow every line at the
+   moment the loop measures offsetTop to centre the new one, and it would have to
+   be animated on the layout thread; a transform does neither. The price is that
+   a scaled-down line keeps its full-size box, which the tight padding absorbs. */
+.kv-line { padding:6px 0; opacity:.28; filter: blur(3px); transform: scale(.62); transform-origin:center;
   transition: opacity .45s ease, filter .45s ease, transform .45s cubic-bezier(.22,.61,.2,1); }
-.kv-line.kv-active { opacity:1; filter: blur(0); transform: scale(1.02); }
-.kv-lc { display:block; font-family:var(--font-serif); font-size: clamp(24px,3.9vw,46px);
-  font-weight:700; line-height:1.22; letter-spacing:-.01em; }
+.kv-line.kv-active { opacity:1; filter: blur(0); transform: scale(1); }
+.kv-lc { display:block; font-family:var(--font-serif); font-size: clamp(30px,5vw,62px);
+  font-weight:600; line-height:1.12; letter-spacing:-.012em; text-align:center; text-wrap:balance; }
 /* Each word is its own text-clipped gradient: sung fraction (--p, 0..1, written
    by the rAF loop) shows in ink, the rest in the dim base tint. Lines wrap
    naturally at the spaces between words, so long lines flow onto multiple rows
@@ -234,13 +239,13 @@ const KV_CSS = `
 .kv-word { --p:0;
   background-image: linear-gradient(90deg,
     var(--color-ink) calc(var(--p) * 100%),
-    rgba(250,249,245,.22) calc(var(--p) * 100%));
+    rgba(250,249,245,.38) calc(var(--p) * 100%));
   -webkit-background-clip:text; background-clip:text;
   -webkit-text-fill-color:transparent; color:transparent; }
 /* Intro "get ready" flourish: music notes drift up and fade just ABOVE where the
    first lyric lands (the first line auto-scrolls to 40vh). Shown via .kv-visible
    during the instrumental lead-in. */
-.kv-intro-notes { position:absolute; top:40vh; left:max(24px, 8vw); margin-top:-40px;
+.kv-intro-notes { position:absolute; top:40vh; left:50%; margin-left:-60px; margin-top:-40px;
   width:120px; height:66px; transform:translateY(-100%);
   opacity:0; pointer-events:none; transition: opacity .45s ease; }
 .kv-intro-notes.kv-visible { opacity:1; }

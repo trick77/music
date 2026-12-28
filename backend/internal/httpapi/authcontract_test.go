@@ -262,7 +262,8 @@ func TestAuthContract_badTokensAreRefused(t *testing.T) {
 }
 
 // A callback that does not belong to this browser's login is a 400 and never
-// reaches the provider; the flow cookies are spent either way.
+// reaches the provider. The flow cookies are spent once the state matches; a
+// forged callback leaves them, or it would end the login under way.
 func TestAuthContract_badCallbacksAreRefused(t *testing.T) {
 	without := func(cookies []*http.Cookie, name string) []*http.Cookie {
 		return slices.DeleteFunc(slices.Clone(cookies), func(c *http.Cookie) bool { return c.Name == name })
@@ -292,7 +293,12 @@ func TestAuthContract_badCallbacksAreRefused(t *testing.T) {
 				t.Fatal("the code was exchanged")
 			}
 			for _, c := range cookies {
-				if got := cookieByName(rr.Result().Cookies(), c.Name); got == nil || got.MaxAge >= 0 {
+				got := cookieByName(rr.Result().Cookies(), c.Name)
+				if tc.wantErr == "invalid state" {
+					if got != nil {
+						t.Errorf("flow cookie %s = %+v, want it left alone", c.Name, got)
+					}
+				} else if got == nil || got.MaxAge >= 0 {
 					t.Errorf("flow cookie %s = %+v, want it cleared", c.Name, got)
 				}
 			}

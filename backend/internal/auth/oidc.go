@@ -59,7 +59,8 @@ func NewAuthenticator(ctx context.Context, cfg config.OIDCConfig) (*Authenticato
 func (a *Authenticator) Start(w http.ResponseWriter, r *http.Request) { a.oidc.Start(w, r) }
 
 // Callback checks the provider's answer and returns the identity. It clears the
-// flow cookies whatever the outcome, so call it before writing any header.
+// flow cookies once the state matches, whatever the outcome, so call it before
+// writing any header.
 func (a *Authenticator) Callback(w http.ResponseWriter, r *http.Request) (Claims, error) {
 	nonce, nonceErr := r.Cookie(flowCookiePrefix + "oidc_nonce")
 	if q := r.URL.Query(); q.Get("code") == "" && q.Get("error") == "" {

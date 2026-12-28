@@ -81,6 +81,7 @@ export function StudioHistoryDrawer({ onClose, onOpen, currentRunId }: Props) {
   };
 
   const visible = runs.filter((r) => r.id !== currentRunId);
+  // eslint-disable-next-line react-hooks/purity -- the day groups are relative to today, so each render reads the clock
   const groups = groupRuns(visible, new Date());
 
   return (

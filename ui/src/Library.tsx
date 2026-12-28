@@ -108,7 +108,7 @@ export function Library({
 
   // One `now` per mount, so the "Recently added" window and its day headers can't
   // disagree between two renders of the same list.
-  const now = useMemo(() => new Date(), []);
+  const [now] = useState(() => new Date());
 
   // The Unpublished pill only makes sense for logged-in users — anonymous
   // viewers never receive unpublished songs.
@@ -181,7 +181,6 @@ export function Library({
     if (tab === "recent")
       list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- inCategory is rebuilt every render but reads only its arguments
   }, [catalog, tab, needle]);
 
   // "Recently added" breaks into calendar days; every other tab is one flat run.

@@ -46,7 +46,7 @@ the sidecar is up.
 ## The align sidecar (`sidecar/align/`)
 
 A small FastAPI service, `app.py` + `grouping.py`, deployed as its own container
-(`compose.yaml`'s `align` service, image `ghcr.io/trick77/music-align:latest`,
+(`compose.yaml`'s `align` service, image `ghcr.io/trick77/music-align`,
 built from `sidecar/align/Containerfile`, `linux/amd64` only — some ML deps ship
 no arm64 wheel). It has no state and no database; every request is independent.
 
@@ -112,8 +112,18 @@ The `music-align` image is not part of a release: `release.yaml` (by hand) build
 only the `music` image. `.github/workflows/align-image.yaml` builds the sidecar
 on every push to `master` that touches `sidecar/align/`, or by hand
 (`gh workflow run "Align image"`): amd64, smoke-tested (loads the align model),
-then pushed as `:latest` and `:<commit sha>`. `compose.yaml` follows `:latest`,
-so a sidecar change goes live ahead of the next app release.
+then pushed as `:latest` and `:<commit sha>`. `compose.yaml` pins the commit tag,
+so a new image alone changes nothing in production. To ship a sidecar change:
+
+1. Merge it to `master` and wait for the `Align image` run to pass.
+2. Set `align`'s tag in `compose.yaml` to the full SHA of the commit that run built.
+3. Release `music`: the release carries the new `compose.yaml`.
+
+The deploy agent takes `music-align` for a third-party image: no signature check,
+pinned to its digest at install. That holds only while the image has no
+`org.opencontainers.image.source` label naming this repo and `compose.yaml` does
+not name it as `:latest`; otherwise the agent refuses the release. `align` has no
+`ship.deploy` label for the same reason: deploys start on the `music` service.
 
 A hand-built image needs `--platform linux/amd64`: several ML deps ship no arm64
 wheel, so an arm64 build, e.g. on Apple Silicon, would silently be a different,
@@ -122,12 +132,12 @@ unvalidated image than what production pulls.
 The sidecar's own logic is tested by `make sidecar-test`, a step of `make check`
 (pytest + langdetect, no ML stack; the tests that need numpy skip).
 
-For local iteration without touching the registry, build the image under the tag
-`compose.yaml` names, from the repo root; `docker compose up` then uses it until
-the next pull:
+For local iteration without touching the registry, build the image from the repo
+root under the exact tag `compose.yaml` names; `docker compose up` then uses it
+until the next pull:
 
 ```sh
-docker build --platform linux/amd64 -f sidecar/align/Containerfile -t ghcr.io/trick77/music-align:latest sidecar/align
+docker build --platform linux/amd64 -f sidecar/align/Containerfile -t ghcr.io/trick77/music-align:<tag in compose.yaml> sidecar/align
 ```
 
 ## Go backend (`backend/internal/align/`, `backend/internal/httpapi/alignment.go`)

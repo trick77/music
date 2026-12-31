@@ -62,9 +62,12 @@ services:
   # Word-timing alignment sidecar (WhisperX + Demucs). Starts by default so karaoke
   # works out of the box; it's heavy (GBs of ML deps + models) — to disable, set
   # BACKEND_ALIGN_URL="" on the music service and don't run this service.
-  # Runs the prebuilt image; to build it by hand, see docs/ALIGN.md.
+  # The image is built outside the release (align-image.yaml), so it is pinned to a commit
+  # tag: a sidecar change needs the new tag here plus a music release, see docs/ALIGN.md.
+  # Never give that image a source label naming this repo: the deploy agent would take it
+  # for one of the release's own and refuse it.
   align:
-    image: ghcr.io/trick77/music-align:latest
+    image: ghcr.io/trick77/music-align:224bbde13a97d983339b188ad6d76c8f70a8b85c
     platform: linux/amd64         # several ML deps ship no arm64 wheel (validated amd64)
     restart: unless-stopped
     environment:
@@ -72,12 +75,9 @@ services:
       TZ: ${TIMEZONE}
     networks:
       - traefik                  # shared network so `music` can resolve `align` by name
-    labels:
-      ship.deploy: "true"
     volumes:
       # Persist downloaded ML models (wav2vec2 align model + htdemucs weights, hundreds
-      # of MB) across container recreates. Without this they re-download on every image
-      # pull/restart — and a new image is published on every merge to master.
+      # of MB) across container recreates. Without this every recreate downloads them again.
       - align-models:/root/.cache
     # GPU (optional, ~10x faster). Uncomment with the NVIDIA container toolkit installed:
     # deploy:

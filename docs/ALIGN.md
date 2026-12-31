@@ -122,9 +122,13 @@ unvalidated image than what production pulls.
 The sidecar's own logic is tested by `make sidecar-test`, a step of `make check`
 (pytest + langdetect, no ML stack; the tests that need numpy skip).
 
-For local iteration without touching the registry, `docker compose build
-align` uses the `build:` block in `compose.yaml` (context `./sidecar/align`)
-instead of pulling `:latest`.
+For local iteration without touching the registry, build the image under the tag
+`compose.yaml` names, from the repo root; `docker compose up` then uses it until
+the next pull:
+
+```sh
+docker build --platform linux/amd64 -f sidecar/align/Containerfile -t ghcr.io/trick77/music-align:latest sidecar/align
+```
 
 ## Go backend (`backend/internal/align/`, `backend/internal/httpapi/alignment.go`)
 

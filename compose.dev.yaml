@@ -1,7 +1,7 @@
 services:
   # A music-data volume from before the image ran as 65532 belongs to another uid; a fresh one already fits.
   music-init:
-    image: alpine
+    image: alpine:3.25.1
     command: chown -R 65532:65532 /data
     volumes:
       - music-data:/data
